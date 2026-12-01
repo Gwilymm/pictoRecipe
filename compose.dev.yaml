@@ -45,6 +45,9 @@ services:
         ]
       timeout: 5s
       retries: 5
+    ports:
+      # Pour les commandes Symfony lancées sur la machine hôte (local uniquement)
+      - "127.0.0.1:15432:5432"
     volumes:
       - database_data_dev:/var/lib/postgresql/data
     networks:
