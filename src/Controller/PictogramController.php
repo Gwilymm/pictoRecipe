@@ -5,6 +5,7 @@ namespace App\Controller;
 use App\Entity\Pictogram;
 use App\Form\PictogramType;
 use App\Repository\PictogramRepository;
+use App\Service\ImageHosts;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -478,6 +479,7 @@ final class PictogramController extends AbstractController
 				throw new \RuntimeException('Image composite invalide.');
 			}
 			$path = tempnam(sys_get_temp_dir(), 'picto_') . '.png';
+			register_shutdown_function(static fn () => @unlink($path)); // temp copy, removed after the request
 			$data = base64_decode($matches[1], true);
 			if ($data === false || file_put_contents($path, $data) === false) {
 				throw new \RuntimeException('Impossible de préparer l’image composite.');
@@ -493,16 +495,7 @@ final class PictogramController extends AbstractController
 
 		$host = $parts['host'] ?? null;
 
-		$allowedHosts = [
-			'upload.wikimedia.org',
-			'thumb.wikimedia.org',
-			'commons.wikimedia.org',
-			'images.openfoodfacts.org',
-			'static.arasaac.org',
-			'api.arasaac.org',
-		];
-
-		if ($host === null || !in_array($host, $allowedHosts, true)) {
+		if (!ImageHosts::isAllowed($host)) {
 			throw new \RuntimeException('Domaine image non autorisé : ' . ($host ?? 'inconnu'));
 		}
 
@@ -563,6 +556,7 @@ final class PictogramController extends AbstractController
 		}
 
 		$tempPathWithExtension = $tempPath . '.' . $extension;
+		register_shutdown_function(static fn () => @unlink($tempPathWithExtension)); // temp copy, removed after the request
 
 		file_put_contents($tempPathWithExtension, $response->getContent());
 

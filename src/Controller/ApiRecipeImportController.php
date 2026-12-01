@@ -102,7 +102,7 @@ class ApiRecipeImportController extends AbstractController
 				$ingredient->setAmount($amount);
 
 				$unit = $ing['unit'] ?? null;
-				$ingredient->setUnit($unit !== '' ? (string) $unit : null);
+				$ingredient->setUnit(($unit ?? '') !== '' ? (string) $unit : null);
 
 				// Optional section/group (e.g., Marmiton: mrtn-recette_ingredients-items-group-title)
 				$section = $ing['group'] ?? $ing['section'] ?? null;
@@ -126,11 +126,18 @@ class ApiRecipeImportController extends AbstractController
 			}
 
 			// Utensils (optional): find or create by name (case-insensitive)
+			$created = []; // utensils added earlier in this payload; not flushed yet, so the query below cannot see them
 			foreach (($recipeData['utensils'] ?? []) as $ut) {
 				$name = trim((string) ($ut['name'] ?? ''));
 				if ($name === '') {
 					continue;
 				}
+				$key = mb_strtolower($name);
+				if (isset($created[$key])) {
+					$recipe->addUtensil($created[$key]);
+					continue;
+				}
+
 				// Case-insensitive search to avoid duplicates like "Four" vs "four"
 				$existing = $this->utensilRepository->createQueryBuilder('u')
 					->where('LOWER(u.name) = LOWER(:name)')
@@ -145,6 +152,7 @@ class ApiRecipeImportController extends AbstractController
 					$utensil = (new Utensil())->setName($name);
 					$this->em->persist($utensil);
 					$recipe->addUtensil($utensil);
+					$created[$key] = $utensil;
 				}
 			}
 
