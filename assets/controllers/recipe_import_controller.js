@@ -1,5 +1,5 @@
 import { Controller } from '@hotwired/stimulus';
-import { esc, IMAGE_ICON } from '../lib/ui.js';
+import { esc, IMAGE_ICON, openImportDraft } from '../lib/ui.js';
 
 export default class extends Controller {
 	static targets = [ 'url', 'fetchBtn', 'message', 'preview', 'importBtn' ];
@@ -135,29 +135,9 @@ export default class extends Controller {
 		});
 	}
 
-	async importRecipe(e) {
+	importRecipe(e) {
 		e && e.preventDefault();
 		if (!this.recipeData) return this.showMessage('Aucune recette à importer');
-		this.showMessage('Import en cours...');
-		try {
-			if (this.hasImportBtnTarget) this.importBtnTarget.disabled = true;
-			const body = { recipe: this.recipeData };
-			const res = await fetch('/api/recipes/import', {
-				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify(body)
-			});
-			const data = await res.json();
-			if (!data.ok) {
-				this.showMessage('Erreur import: ' + (data.error || 'unknown'));
-				if (this.hasImportBtnTarget) this.importBtnTarget.disabled = false;
-				return;
-			}
-			this.showMessage('Importé avec succès ; redirection...');
-			window.location.href = data.url;
-		} catch (err) {
-			console.error('importRecipe error', err);
-			this.showMessage('Erreur: importation impossible');
-		}
+		openImportDraft(this.recipeData);
 	}
 }

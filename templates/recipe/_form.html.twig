@@ -738,9 +738,11 @@
 					Précédent
 				</button>
 				<div class="flex flex-col sm:flex-row gap-3 w-full lg:w-auto">
-					<a href="{{ path('app_recipe_index') }}" class="btn btn-ghost w-full sm:w-auto">
-						Annuler
-					</a>
+					{% if import_payload|default(null) is not null %}
+						<button type="button" class="btn btn-ghost w-full sm:w-auto" data-action="import-draft#ask">Annuler l’import</button>
+					{% else %}
+						<a href="{{ path('app_recipe_index') }}" class="btn btn-ghost w-full sm:w-auto">Annuler</a>
+					{% endif %}
 					<button type="submit" class="btn btn-primary gap-3 w-full sm:w-auto">
 						<svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewbox="0 0 24 24" stroke="currentColor">
 							<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4"/>
@@ -757,6 +759,9 @@
 	<button type="submit" class="btn btn-primary">{{ submit_label }}</button>
 	<a href="{{ path('app_recipe_index') }}" class="btn btn-outline">Retour à la liste</a>
 </div>
+{% if import_payload|default(null) is not null %}
+	<input type="hidden" name="import_payload" value="{{ import_payload }}">
+{% endif %}
 {# Render any remaining hidden fields (CSRF token, etc.) then close the form #}
 {{ form_rest(form) }}
 {{ form_end(form) }}

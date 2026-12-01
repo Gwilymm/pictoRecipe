@@ -4,6 +4,7 @@ namespace App\Form;
 
 use App\Entity\Recipe;
 use App\Entity\Utensil;
+use App\Repository\UtensilRepository;
 use Symfony\Bridge\Doctrine\Form\Type\EntityType;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\FormEvent;
@@ -23,11 +24,32 @@ use Symfony\Component\Validator\Constraints\Url;
 
 class RecipeType extends AbstractType
 {
+    public function __construct(private readonly UtensilRepository $utensilRepository) {}
+
     public function buildForm(FormBuilderInterface $builder, array $options): void
     {
+        // Ustensiles d'une recette importée, absents de la base : proposés sans être enregistrés
+        $utensilChoices = [];
+        if ($options['new_utensils'] !== []) {
+            // Sans identifiant, la valeur d'un choix vient de son nom
+            $value = static fn (?Utensil $utensil): string => match (true) {
+                $utensil === null => '',
+                $utensil->getId() !== null => (string) $utensil->getId(),
+                default => 'new_' . md5((string) $utensil->getName()),
+            };
+            $utensilChoices = [
+                // En tête de liste, pour apparaître sur la première page de l'étape
+                'choices' => [...$options['new_utensils'], ...$this->utensilRepository->findAll()],
+                'choice_value' => $value,
+                'choice_name' => $value,
+            ];
+        }
+
         $builder
             ->add('title', TextType::class, [
                 'label' => 'Titre',
+                // Un titre vidé doit donner une erreur de formulaire, pas une erreur 500 (travail perdu)
+                'empty_data' => '',
                 'attr' => ['class' => 'input input-bordered w-full'],
             ])
             ->add('description', TextareaType::class, [
@@ -102,7 +124,7 @@ class RecipeType extends AbstractType
                 'entry_options' => ['label' => false],
             ])
             // Utensils selection (ManyToMany) - render as expanded checkboxes so we can show pictograms
-            ->add('utensils', EntityType::class, [
+            ->add('utensils', EntityType::class, $utensilChoices + [
                 'label' => 'Ustensiles',
                 'class' => Utensil::class,
                 'choice_label' => 'name',
@@ -136,7 +158,9 @@ class RecipeType extends AbstractType
     {
         $resolver->setDefaults([
             'data_class' => Recipe::class,
+            'new_utensils' => [],
         ]);
+        $resolver->setAllowedTypes('new_utensils', 'array');
     }
 
     /**

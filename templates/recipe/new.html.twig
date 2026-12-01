@@ -7,7 +7,33 @@
 	{# Écran de choix, sauf en saisie manuelle (?mode=manuel) ou après un envoi du formulaire (erreurs à afficher) #}
 	{% set manual = form.vars.submitted or app.request.query.get('mode') == 'manuel' %}
 
-	{% if manual %}
+	{% if import_payload is not null %}
+		<div data-controller="import-draft">
+			<div class="mb-6 space-y-3">
+				<div class="flex flex-wrap items-center justify-between gap-3">
+					<h1 class="text-2xl">Compléter la recette importée</h1>
+					<button type="button" class="btn btn-outline btn-error" data-action="import-draft#ask">
+						{{ ux_icon('lucide:x', { class: 'size-5', 'aria-hidden': 'true' }) }}
+						Annuler l’import
+					</button>
+				</div>
+				<p class="text-muted">Vérifiez chaque étape et choisissez les pictogrammes. Rien n’est enregistré tant que vous n’avez pas cliqué sur « Enregistrer la recette » à la fin.</p>
+			</div>
+
+			{{ include('recipe/_form.html.twig', {'button_label': 'Enregistrer la recette'}) }}
+
+			<dialog class="modal modal-bottom sm:modal-middle" data-import-draft-target="dialog" aria-labelledby="import-cancel-title">
+				<div class="modal-box">
+					<h2 id="import-cancel-title" class="text-lg font-bold">Annuler l’import ?</h2>
+					<p class="py-4">Êtes-vous sûr de vouloir perdre tout votre travail et annuler l’import de la recette ?</p>
+					<div class="modal-action">
+						<button type="button" class="btn" data-action="import-draft#keep" autofocus>Non, continuer</button>
+						<a href="{{ path('app_recipe_new') }}" class="btn btn-error" data-action="import-draft#leave">Oui, annuler l’import</a>
+					</div>
+				</div>
+			</dialog>
+		</div>
+	{% elseif manual %}
 		<div class="mb-6 space-y-3">
 			<a href="{{ path('app_recipe_new') }}" class="btn btn-ghost btn-sm -ml-3">
 				{{ ux_icon('lucide:chevron-left', { class: 'size-4', 'aria-hidden': 'true' }) }}
