@@ -18,6 +18,32 @@ class TheMealDbApiController extends AbstractController
         private readonly LoggerInterface $logger,
     ) {}
 
+    #[Route('/search', name: 'search', methods: ['POST'])]
+    public function search(Request $request): JsonResponse
+    {
+        $data = json_decode($request->getContent(), true);
+        $query = $data['q'] ?? '';
+        $category = match (true) {
+            !empty($data['vegan']) => 'Vegan',
+            !empty($data['vegetarian']) => 'Vegetarian',
+            default => null,
+        };
+
+        if (!is_string($query) || mb_strlen($query) > 100 || (trim($query) === '' && $category === null)) {
+            return new JsonResponse(['success' => false, 'error' => 'Critère de recherche invalide.'], Response::HTTP_BAD_REQUEST);
+        }
+
+        try {
+            $results = $this->theMealDb->search($query, $category);
+        } catch (\Throwable $e) {
+            $this->logger->error('Error searching TheMealDB', ['query' => $query, 'exception' => $e]);
+
+            return new JsonResponse(['success' => false, 'error' => 'Recherche TheMealDB indisponible.'], Response::HTTP_BAD_GATEWAY);
+        }
+
+        return new JsonResponse(['success' => true, 'results' => $results, 'count' => count($results)]);
+    }
+
     #[Route('/recipe', name: 'recipe', methods: ['POST'])]
     public function recipe(Request $request): JsonResponse
     {

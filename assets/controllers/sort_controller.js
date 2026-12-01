@@ -73,6 +73,10 @@ export default class extends Controller {
 			case 'source':
 				sorted = this.sortBySource(sorted);
 				break;
+			case 'themealdb':
+				sorted = this.sortByBest(sorted, this.query)
+					.sort((a, b) => (b.source === 'themealdb') - (a.source === 'themealdb'));
+				break;
 			case 'best':
 			default:
 				sorted = this.sortByBest(sorted, this.query);

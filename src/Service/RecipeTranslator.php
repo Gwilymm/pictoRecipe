@@ -6,7 +6,7 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 /**
- * Traduit des recettes anglaises en français avec LibreTranslate,
+ * Traduit entre anglais et français avec LibreTranslate,
  * complété par un glossaire culinaire (LibreTranslate n'en propose pas).
  *
  * Les erreurs HTTP remontent à l'appelant : mieux vaut échouer que garder de l'anglais.
@@ -37,20 +37,40 @@ final class RecipeTranslator
     /** Noms d'ingrédients que le moteur traduit mal (correspondance exacte). */
     private const INGREDIENTS = [
         'bicarbonate of soda' => 'bicarbonate de soude',
+        'black treacle' => 'mélasse noire',
         'caster sugar' => 'sucre en poudre',
         'chopped tomatoes' => 'tomates concassées',
         'cloves' => 'clous de girofle',
         'corn flour' => 'fécule de maïs',
+        'custard' => 'crème anglaise',
+        'dijon mustard' => 'moutarde de Dijon',
         'double cream' => 'crème entière épaisse',
         'egg whites' => 'blancs d’œufs',
         'egg yolks' => 'jaunes d’œufs',
         'ground cumin' => 'cumin moulu',
         'heavy cream' => 'crème entière',
         'kosher salt' => 'gros sel',
+        'mirin' => 'mirin',
+        'parma ham' => 'jambon de Parme',
+        'parmigiano-reggiano' => 'parmesan',
+        'pine nuts' => 'pignons de pin',
         'plain flour' => 'farine de blé',
         'self-raising flour' => 'farine à levure incorporée',
         'spring onions' => 'oignons nouveaux',
+        'stilton cheese' => 'stilton',
         'stock' => 'bouillon',
+        'suet' => 'graisse de rognon',
+    ];
+
+    /** Mots-clés français que le moteur traduit mal vers l'anglais (correspondance exacte). */
+    private const QUERIES = [
+        'avocat' => 'avocado',
+        'crevettes' => 'prawns',
+        'glace' => 'ice cream',
+        'lentilles' => 'lentils',
+        'maïs' => 'sweetcorn',
+        'porc' => 'pork',
+        'semoule' => 'semolina',
     ];
 
     /** Termes des étapes, réécrits en anglais non ambigu avant traduction. */
@@ -79,6 +99,13 @@ final class RecipeTranslator
         private readonly string $baseUrl,
     ) {}
 
+    /** Mot-clé de recherche saisi en français, rendu en anglais. */
+    public function translateQuery(string $query): string
+    {
+        return self::QUERIES[mb_strtolower(trim($query))]
+            ?? $this->translate([$query], 'fr', 'en')[0];
+    }
+
     /**
      * @param list<string> $steps
      * @return list<string>
@@ -94,7 +121,10 @@ final class RecipeTranslator
      */
     public function translateIngredientNames(array $names): array
     {
-        return $this->withGlossary($names, static fn (string $name): ?string => self::INGREDIENTS[mb_strtolower(trim($name))] ?? null);
+        // En minuscules : avec une majuscule, le moteur lit « Garlic » comme « Aile ».
+        $names = array_map(static fn (string $name): string => mb_strtolower(trim($name)), $names);
+
+        return $this->withGlossary($names, static fn (string $name): ?string => self::INGREDIENTS[$name] ?? null);
     }
 
     /**
@@ -158,14 +188,14 @@ final class RecipeTranslator
      * @param list<string> $texts
      * @return list<string>
      */
-    private function translate(array $texts): array
+    private function translate(array $texts, string $source = 'en', string $target = 'fr'): array
     {
         if ($texts === []) {
             return [];
         }
 
         $data = $this->httpClient->request('POST', rtrim($this->baseUrl, '/') . '/translate', [
-            'json' => ['q' => $texts, 'source' => 'en', 'target' => 'fr', 'format' => 'text'],
+            'json' => ['q' => $texts, 'source' => $source, 'target' => $target, 'format' => 'text'],
             'timeout' => 120,
         ])->toArray();
 

@@ -36,6 +36,41 @@ final class TheMealDbServiceTest extends TestCase
         ], $recipe['ingredients']);
     }
 
+    public function testSearchTranslatesQueryAndMergesNameAndIngredientMatches(): void
+    {
+        $requested = [];
+        $client = new MockHttpClient(static function (string $method, string $url, array $options) use (&$requested): MockResponse {
+            if ($method === 'POST') {
+                $body = json_decode($options['body'], true);
+
+                return new MockResponse(json_encode(['translatedText' => array_map(static fn (string $t): string => "{$body['target']} $t", $body['q'])]));
+            }
+            $requested[] = urldecode(substr($url, strrpos($url, '/') + 1));
+            $ids = match (true) {
+                str_contains($url, 'search.php') => [1, 2],
+                str_contains($url, 'filter.php?i=') => [2, 3],
+                default => [3, 1, 9],
+            };
+
+            return new MockResponse(json_encode(['meals' => array_map(static fn (int $id): array => ['idMeal' => (string) $id, 'strMeal' => "Meal $id"], $ids)]));
+        });
+        $service = new TheMealDbService($client, new RecipeTranslator($client, 'http://translate'));
+
+        self::assertSame(['fr Meal 1', 'fr Meal 2', 'fr Meal 3'], array_column($service->search('poulet'), 'title'));
+        self::assertSame(['search.php?s=en poulet', 'filter.php?i=en poulet'], $requested);
+
+        $vegan = $service->search('Porc', 'Vegan');
+        self::assertSame(['https://www.themealdb.com/meal/1', 'https://www.themealdb.com/meal/3'], array_column($vegan, 'url'));
+        self::assertContains('search.php?s=pork', $requested);
+
+        self::assertCount(3, $service->search('', 'Vegan'));
+    }
+
+    public function testSearchWithoutMatchReturnsEmptyList(): void
+    {
+        self::assertSame([], $this->service(null)->search('introuvable'));
+    }
+
     public function testUnknownRecipeReturnsNull(): void
     {
         self::assertNull($this->service(null)->fetchRecipe('https://themealdb.com/meal/1'));
