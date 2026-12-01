@@ -81,31 +81,7 @@ final class PictogramController extends AbstractController
 			 * Pipeline unique : que l’image vienne d’un upload ou d’OpenFoodFacts
 			 */
 			if ($uploadedFile) {
-				$mime = $uploadedFile->getMimeType();
-
-				// SVG → garder original
-				if ($mime === 'image/svg+xml') {
-					$newFilename = uniqid() . '.svg';
-					$uploadedFile->move($this->getParameter('pictogram_directory'), $newFilename);
-
-					$pictogram->setFilePath('uploads/pictograms/' . $newFilename);
-					$pictogram->setFormat('svg');
-				} else {
-					// Convertir RASTER → PNG (même comportement que ton code)
-					$newFilename = uniqid() . '.png';
-					$destination = $this->getParameter('pictogram_directory') . '/' . $newFilename;
-
-					if ($this->convertToPng($uploadedFile->getPathname(), $destination, $mime)) {
-						$pictogram->setFilePath('uploads/pictograms/' . $newFilename);
-						$pictogram->setFormat('png');
-
-						// Thumbnail
-						$thumbDir = $this->getParameter('pictogram_directory') . '/thumbs';
-						if (!is_dir($thumbDir)) mkdir($thumbDir, 0755, true);
-
-						$this->createThumbnail($destination, $thumbDir . '/' . $newFilename, 70);
-					}
-				}
+				$this->storePictogramFile($pictogram, $uploadedFile);
 			} else {
 				$logger->warning('pictogram.upload.failed', array_merge($uploadContext, [
 					'reason' => 'missing_image',
@@ -211,33 +187,9 @@ final class PictogramController extends AbstractController
 					return $this->redirectToRoute('app_pictogram_edit', ['id' => $pictogram->getId()]);
 				}
 			}
-			if ($file) {
-				$mime = $file->getMimeType();
-				if ($mime === 'image/svg+xml') {
-					$newFilename = uniqid() . '.svg';
-					$file->move($this->getParameter('pictogram_directory'), $newFilename);
-					$pictogram->setFilePath('uploads/pictograms/' . $newFilename);
-					$pictogram->setFormat('svg');
-				} else {
-					$newFilename = uniqid() . '.png';
-					$destination = $this->getParameter('pictogram_directory') . DIRECTORY_SEPARATOR . $newFilename;
-					$source = $file->getPathname();
-
-					if ($this->convertToPng($source, $destination, $mime)) {
-						$pictogram->setFilePath('uploads/pictograms/' . $newFilename);
-						$pictogram->setFormat('png');
-
-						$thumbDir = $this->getParameter('pictogram_directory') . '/thumbs';
-						if (!is_dir($thumbDir)) mkdir($thumbDir, 0755, true);
-						$this->createThumbnail($destination, $thumbDir . '/' . $newFilename, 70);
-					} else {
-						$origFilename = uniqid() . '.' . $file->guessExtension();
-						$file->move($this->getParameter('pictogram_directory'), $origFilename);
-						$pictogram->setFilePath('uploads/pictograms/' . $origFilename);
-						$pictogram->setFormat($file->guessExtension());
-					}
+				if ($file) {
+					$this->storePictogramFile($pictogram, $file);
 				}
-			}
 
 			$entityManager->flush();
 
@@ -283,6 +235,41 @@ final class PictogramController extends AbstractController
 		return $this->redirectToRoute('app_pictogram_index', [], Response::HTTP_SEE_OTHER);
 	}
 
+
+	/**
+	 * Stores an uploaded image as the pictogram's file. Keeps the original when GD cannot convert it.
+	 */
+	private function storePictogramFile(Pictogram $pictogram, File $file): void
+	{
+		$dir = $this->getParameter('pictogram_directory');
+		$mime = $file->getMimeType();
+
+		if ($mime === 'image/svg+xml') {
+			$filename = uniqid() . '.svg';
+			$file->move($dir, $filename);
+			$pictogram->setFilePath('uploads/pictograms/' . $filename);
+			$pictogram->setFormat('svg');
+
+			return;
+		}
+
+		$filename = uniqid() . '.png';
+		$destination = $dir . DIRECTORY_SEPARATOR . $filename;
+		if ($this->convertToPng($file->getPathname(), $destination, $mime)) {
+			$thumbDir = $dir . '/thumbs';
+			if (!is_dir($thumbDir)) mkdir($thumbDir, 0755, true);
+			$this->createThumbnail($destination, $thumbDir . '/' . $filename, 70);
+			$pictogram->setFilePath('uploads/pictograms/' . $filename);
+			$pictogram->setFormat('png');
+
+			return;
+		}
+
+		$extension = $file->guessExtension() ?? 'bin';
+		$file->move($dir, $origFilename = uniqid() . '.' . $extension);
+		$pictogram->setFilePath('uploads/pictograms/' . $origFilename);
+		$pictogram->setFormat($extension);
+	}
 
 	/**
 	 * Try to convert a raster image to PNG using GD. Returns true on success.

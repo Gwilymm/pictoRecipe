@@ -6,7 +6,6 @@ use Psr\Log\LoggerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\HttpFoundation\StreamedResponse;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
@@ -16,6 +15,8 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
  */
 class ImageProxyController extends AbstractController
 {
+	private const MAX_BYTES = 5 * 1024 * 1024;
+
 	private const ALLOWED_DOMAINS = [
 		'afcdn.com',
 		'marmiton.org',
@@ -68,16 +69,26 @@ class ImageProxyController extends AbstractController
 				return new Response('Upstream image error', Response::HTTP_BAD_GATEWAY);
 			}
 
-			$contentType = $res->getHeaders(false)['content-type'][0] ?? 'application/octet-stream';
+			$contentType = $res->getHeaders(false)['content-type'][0] ?? '';
+			if (!str_starts_with($contentType, 'image/')) {
+				$res->cancel();
+				return new Response('Upstream is not an image', Response::HTTP_BAD_GATEWAY);
+			}
 
-			$response = new StreamedResponse(function () use ($res) {
-				echo $res->getContent();
-			});
+			// Buffer with a cap: a large upstream file must not exhaust PHP memory
+			$body = '';
+			foreach ($this->http->stream($res) as $chunk) {
+				$body .= $chunk->getContent();
+				if (strlen($body) > self::MAX_BYTES) {
+					$res->cancel();
+					return new Response('Upstream image too large', Response::HTTP_BAD_GATEWAY);
+				}
+			}
 
-			$response->headers->set('Content-Type', $contentType);
-			$response->headers->set('Cache-Control', 'public, max-age=86400, s-maxage=86400');
-
-			return $response;
+			return new Response($body, Response::HTTP_OK, [
+				'Content-Type' => $contentType,
+				'Cache-Control' => 'public, max-age=86400, s-maxage=86400',
+			]);
 		} catch (\Throwable $e) {
 			$this->logger->error('Image proxy failed', ['url' => $url, 'error' => $e->getMessage()]);
 			return new Response('Failed to fetch image', Response::HTTP_BAD_GATEWAY);

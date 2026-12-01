@@ -40,4 +40,27 @@ final class ApiRecipeImportControllerTest extends WebTestCase
 		$entityManager->remove($recipe);
 		$entityManager->flush();
 	}
+
+	public function testImportParsesHourAndMinuteDuration(): void
+	{
+		$client = static::createClient();
+		$client->jsonRequest('POST', '/api/recipes/import', [
+			'recipe' => [
+				'title' => 'Recette avec durée',
+				'ingredients' => [['name' => 'Farine', 'quantity' => '100', 'unit' => 'g']],
+				'steps' => [['text' => 'Mélanger.']],
+				'times' => ['details' => [['label' => 'Préparation', 'value' => '1 h 30']]],
+			],
+		]);
+
+		self::assertResponseStatusCodeSame(201);
+		$data = json_decode((string) $client->getResponse()->getContent(), true, flags: JSON_THROW_ON_ERROR);
+
+		$entityManager = static::getContainer()->get(EntityManagerInterface::class);
+		$recipe = $entityManager->getRepository(Recipe::class)->find($data['id']);
+		self::assertSame(90, $recipe->getPrepTimeMinutes());
+
+		$entityManager->remove($recipe);
+		$entityManager->flush();
+	}
 }

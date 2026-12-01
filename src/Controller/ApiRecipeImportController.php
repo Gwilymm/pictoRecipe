@@ -168,7 +168,7 @@ class ApiRecipeImportController extends AbstractController
 
 			return new JsonResponse([
 				'ok' => false,
-				'error' => 'Import failed: ' . $e->getMessage(),
+				'error' => 'Import failed',
 			], Response::HTTP_INTERNAL_SERVER_ERROR);
 		}
 	}
@@ -270,10 +270,12 @@ class ApiRecipeImportController extends AbstractController
 		$h = 0;
 		$min = 0;
 
-		if (preg_match('/(\d+)\s*h(?:eures?)?/u', $value, $mh)) {
+		// "1 h 30" → 90: minutes may follow the hour without the word "min"
+		if (preg_match('/(\d+)\s*h(?:eures?)?(?:\s*(\d+))?/u', $value, $mh)) {
 			$h = (int) $mh[1];
+			$min = isset($mh[2]) ? (int) $mh[2] : 0;
 		}
-		if (preg_match('/(\d+)\s*min(?:utes?)?/u', $value, $mm)) {
+		if ($min === 0 && preg_match('/(\d+)\s*min(?:utes?)?/u', $value, $mm)) {
 			$min = (int) $mm[1];
 		}
 
