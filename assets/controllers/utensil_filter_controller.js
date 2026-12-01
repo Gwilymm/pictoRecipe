@@ -1,7 +1,7 @@
 import { Controller } from '@hotwired/stimulus';
 
 export default class extends Controller {
-	static targets = [ 'searchInput', 'card', 'grid', 'counter', 'visibleCount', 'noResults', 'pagination', 'pageInfo' ];
+	static targets = [ 'searchInput', 'card', 'grid', 'counter', 'visibleCount', 'noResults', 'pagination', 'pageInfo', 'selected', 'emptySelected' ];
 	static values = { itemsPerPage: { type: Number, default: 8 } };
 
 	connect() {
@@ -10,6 +10,9 @@ export default class extends Controller {
 		this.currentPage = 1;
 		this.filteredCards = [ ...this.cardTargets ];
 		this.updateDisplay();
+
+		this.element.addEventListener('change', () => this.renderSelected());
+		this.renderSelected();
 	}
 
 	filter() {
@@ -22,6 +25,28 @@ export default class extends Controller {
 
 		this.currentPage = 1; // Reset to first page on new search
 		this.updateDisplay();
+	}
+
+	renderSelected() {
+		if (!this.hasSelectedTarget) return; // utensil list page has no selection box
+		const checked = this.cardTargets.filter(card => card.querySelector('input').checked);
+		this.selectedTarget.replaceChildren(...checked.map(card => this.chip(card)));
+		this.emptySelectedTarget.classList.toggle('hidden', checked.length > 0);
+	}
+
+	chip(card) {
+		const chip = document.createElement('span');
+		chip.className = 'badge badge-lg gap-2';
+		const img = card.querySelector('img');
+		if (img) {
+			const icon = document.createElement('img');
+			icon.src = img.src;
+			icon.alt = '';
+			icon.className = 'h-6 w-6 object-contain';
+			chip.append(icon);
+		}
+		chip.append(card.dataset.name);
+		return chip;
 	}
 
 	normalize(value) {
