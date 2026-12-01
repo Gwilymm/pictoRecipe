@@ -60,8 +60,15 @@ final class TheMealDbService
         $translatedSteps = $this->translator->translateSteps([trim((string) ($meal['strMeal'] ?? '')), ...$steps]);
         $title = array_shift($translatedSteps);
 
+        // Site d'origine quand TheMealDB le connaît, sinon sa propre fiche
+        $source = trim((string) ($meal['strSource'] ?? ''));
+        if (!preg_match('#^https?://\S+$#i', $source)) {
+            $source = 'https://www.themealdb.com/meal/' . $match[1];
+        }
+
         return [
             'title' => mb_substr($title, 0, 255),
+            'description' => "Source : $source",
             'image' => $meal['strMealThumb'] ?? null,
             'url' => $url,
             'ingredients' => array_map($this->ingredient(...), $translatedMeasures, $translatedNames),

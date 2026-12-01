@@ -59,6 +59,8 @@ class ApiRecipeImportController extends AbstractController
 
 			$recipe = new Recipe();
 			$recipe->setTitle((string) $recipeData['title']);
+			$description = $recipeData['description'] ?? null;
+			$recipe->setDescription(\is_string($description) && trim($description) !== '' ? trim($description) : null);
 			$recipe->setImagePath($this->normalizeImageValue(
 				$recipeData['image'] ?? $recipeData['picture'] ?? null
 			));
@@ -159,6 +161,8 @@ class ApiRecipeImportController extends AbstractController
 			return new JsonResponse([
 				'ok' => true,
 				'id' => $recipe->getId(),
+				// L'assistant prérempli : l'utilisateur vérifie la recette et choisit les pictogrammes
+				'url' => $this->generateUrl('app_recipe_edit', ['id' => $recipe->getId(), 'imported' => 1]),
 			], Response::HTTP_CREATED);
 		} catch (\Throwable $e) {
 			$this->logger->error('Recipe import failed', [

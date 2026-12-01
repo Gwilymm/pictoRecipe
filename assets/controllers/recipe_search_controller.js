@@ -626,7 +626,7 @@ export default class extends Controller {
 				}
 
 				this.showToast("Recette importée avec succès !", "success");
-				window.location.href = `/recipe/${data.id}/show`;
+				window.location.href = data.url;
 			} else {
 				this.showToast(data.error || "Erreur lors de l'import.", "error");
 			}
