@@ -154,8 +154,7 @@ export default class extends Controller {
 				return;
 			}
 			this.showMessage('Importé avec succès ; redirection...');
-			// Redirect to preview
-			window.location.href = `/recipe/${data.id}/preview`;
+			window.location.href = data.url;
 		} catch (err) {
 			console.error('importRecipe error', err);
 			this.showMessage('Erreur: importation impossible');

@@ -26,6 +26,8 @@ final class TheMealDbServiceTest extends TestCase
         ])->fetchRecipe('https://www.themealdb.com/meal/52771-spicy-arrabiata-penne-recipe');
 
         self::assertSame('FR Penne', $recipe['title']);
+        // Sans site d'origine exploitable, la fiche TheMealDB sert de source.
+        self::assertSame('Source : https://www.themealdb.com/meal/52771', $recipe['description']);
         self::assertSame([['text' => 'FR Boil water.'], ['text' => 'FR Serve.']], $recipe['steps']);
         self::assertSame([
             ['quantity' => '0,25', 'unit' => 'tasse', 'name' => 'FR olive oil'],
@@ -69,6 +71,14 @@ final class TheMealDbServiceTest extends TestCase
     public function testSearchWithoutMatchReturnsEmptyList(): void
     {
         self::assertSame([], $this->service(null)->search('introuvable'));
+    }
+
+    public function testDescriptionLinksToOriginalSite(): void
+    {
+        $recipe = $this->service(['strMeal' => 'Penne', 'strSource' => 'https://example.org/penne'])
+            ->fetchRecipe('https://www.themealdb.com/meal/52771');
+
+        self::assertSame('Source : https://example.org/penne', $recipe['description']);
     }
 
     public function testUnknownRecipeReturnsNull(): void
