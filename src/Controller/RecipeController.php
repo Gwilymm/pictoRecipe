@@ -43,7 +43,7 @@ final class RecipeController extends AbstractController
         $perPage = 8;
 
         $qb = $recipeRepository->createQueryBuilder('r')
-            ->orderBy('r.createdAt', 'DESC');
+            ->orderBy('r.createdAt', \SortDirection::Descending);
 
         if ($q !== '') {
             $qb->andWhere('r.title LIKE :q OR r.description LIKE :q')

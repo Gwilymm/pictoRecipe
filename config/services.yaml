@@ -24,6 +24,7 @@ services:
     app.public_http_client:
         class: Symfony\Component\HttpClient\NoPrivateNetworkHttpClient
         arguments: ["@http_client"]
+        autoconfigure: false # autoconfigure appellerait setLogger(), déprécié sur ce décorateur
 
     # add more service definitions when explicit configuration is needed
     # please note that last definitions always *replace* previous ones
