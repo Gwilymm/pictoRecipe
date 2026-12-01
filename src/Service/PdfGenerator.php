@@ -2,6 +2,7 @@
 
 namespace App\Service;
 
+use App\Service\ImageHosts;
 use Spatie\Browsershot\Browsershot;
 
 class PdfGenerator
@@ -11,7 +12,7 @@ class PdfGenerator
 	 */
 	public function inlineLocalImages(string $html, string $projectPublicDir): string
 	{
-		return preg_replace_callback(
+		$html = preg_replace_callback(
 			'/src=(?:"|\')(?P<url>(?:https?:\/\/127\.0\.0\.1)?\/[^"\']+)(?:"|\')/i',
 			function ($m) use ($projectPublicDir) {
 				$url = $m['url'];
@@ -44,6 +45,12 @@ class PdfGenerator
 
 				return 'src="data:' . $mime . ';base64,' . $b64 . '"';
 			},
+			$html
+		);
+		// Chromium would fetch any external image URL the user typed; keep only the known image hosts
+		return preg_replace_callback(
+			'/src="(https?:\/\/[^"]+)"/i',
+			fn ($m) => ImageHosts::isAllowed((string) parse_url($m[1], PHP_URL_HOST)) ? $m[0] : 'src=""',
 			$html
 		);
 	}

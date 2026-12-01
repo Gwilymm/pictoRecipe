@@ -63,4 +63,49 @@ final class ApiRecipeImportControllerTest extends WebTestCase
 		$entityManager->remove($recipe);
 		$entityManager->flush();
 	}
+
+	public function testImportReadsFractionalAmount(): void
+	{
+		$client = static::createClient();
+		$client->jsonRequest('POST', '/api/recipes/import', [
+			'recipe' => [
+				'title' => 'Recette avec fraction',
+				'ingredients' => [['name' => 'Beurre', 'quantity' => '1 1/2', 'unit' => 'cuillère']],
+				'steps' => [['text' => 'Fondre.']],
+			],
+		]);
+
+		self::assertResponseStatusCodeSame(201);
+		$data = json_decode((string) $client->getResponse()->getContent(), true, flags: JSON_THROW_ON_ERROR);
+
+		$entityManager = static::getContainer()->get(EntityManagerInterface::class);
+		$recipe = $entityManager->getRepository(Recipe::class)->find($data['id']);
+		self::assertSame('1.50', $recipe->getIngredients()->first()->getAmount());
+
+		$entityManager->remove($recipe);
+		$entityManager->flush();
+	}
+
+	public function testImportReusesUtensilListedTwice(): void
+	{
+		$client = static::createClient();
+		$client->jsonRequest('POST', '/api/recipes/import', [
+			'recipe' => [
+				'title' => 'Recette avec doublon',
+				'ingredients' => [['name' => 'Farine', 'quantity' => '100', 'unit' => 'g']],
+				'steps' => [['text' => 'Cuire.']],
+				'utensils' => [['name' => 'Four'], ['name' => 'four']],
+			],
+		]);
+
+		self::assertResponseStatusCodeSame(201);
+		$data = json_decode((string) $client->getResponse()->getContent(), true, flags: JSON_THROW_ON_ERROR);
+
+		$entityManager = static::getContainer()->get(EntityManagerInterface::class);
+		$recipe = $entityManager->getRepository(Recipe::class)->find($data['id']);
+		self::assertCount(1, $recipe->getUtensils());
+
+		$entityManager->remove($recipe);
+		$entityManager->flush();
+	}
 }

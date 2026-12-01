@@ -27,7 +27,6 @@ class PictogramType extends AbstractType
 						maxSize: '2M',
 						mimeTypes: [
 							'image/png',
-							'image/svg+xml',
 							'image/jpeg',
 							'image/webp',
 							'image/gif',

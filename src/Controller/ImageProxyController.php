@@ -53,7 +53,7 @@ class ImageProxyController extends AbstractController
 			}
 
 			$contentType = $res->getHeaders(false)['content-type'][0] ?? '';
-			if (!str_starts_with($contentType, 'image/')) {
+			if (!in_array(explode(';', $contentType)[0], ['image/png', 'image/jpeg', 'image/webp', 'image/gif'], true)) {
 				$res->cancel();
 				return new Response('Upstream is not an image', Response::HTTP_BAD_GATEWAY);
 			}

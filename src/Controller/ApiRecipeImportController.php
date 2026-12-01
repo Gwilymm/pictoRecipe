@@ -301,20 +301,16 @@ class ApiRecipeImportController extends AbstractController
 
 	private function normalizeAmount(string $raw): string
 	{
-		$raw = trim($raw);
-		if ($raw === '') {
+		$raw = str_replace(',', '.', trim($raw));
+		// "1 1/2" → 1.5 and "1/2" → 0.5; plain numbers like "2.5" go through the second branch
+		if (preg_match('/(?:(\d+)\s+)?(\d+)\/(\d+)/', $raw, $m)) {
+			$value = (int) ($m[1] ?? 0) + ((int) $m[3] > 0 ? (int) $m[2] / (int) $m[3] : 0);
+		} elseif (preg_match('/\d+(?:\.\d+)?/', $raw, $m)) {
+			$value = (float) $m[0];
+		} else {
 			return '0.00';
 		}
-		// Replace comma by dot and extract numeric part
-		$raw = str_replace(',', '.', $raw);
-		if (!is_numeric($raw)) {
-			// Try to capture number from "1 1/2" or similar patterns
-			if (preg_match('/\d+(?:[\.,]\d+)?/u', $raw, $m)) {
-				$raw = str_replace(',', '.', $m[0]);
-			} else {
-				return '0.00';
-			}
-		}
-		return number_format((float) $raw, 2, '.', '');
+
+		return number_format($value, 2, '.', '');
 	}
 }

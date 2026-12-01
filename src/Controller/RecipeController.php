@@ -199,6 +199,7 @@ final class RecipeController extends AbstractController
         $form = $this->createForm(RecipeType::class, $recipe);
         $form->handleRequest($request);
 
+        $oldImage = $recipe->getImagePath();
         if ($form->isSubmitted() && $form->isValid() && $this->storeRecipeImage($form, $recipe)) {
             // ensure positions are set
             $this->normalizeIngredientPositions($recipe);
@@ -215,6 +216,7 @@ final class RecipeController extends AbstractController
 
             $entityManager->persist($recipe);
             $entityManager->flush();
+            $this->removeReplacedImage($oldImage, $recipe);
 
             $this->addFlash('success', 'Recette enregistrée.');
 
@@ -484,6 +486,7 @@ final class RecipeController extends AbstractController
 
         $form->handleRequest($request);
 
+        $oldImage = $recipe->getImagePath();
         if ($form->isSubmitted() && $form->isValid() && $this->storeRecipeImage($form, $recipe)) {
             $logger->info('recipe.edit.valid', array_merge(
                 $this->requestLogContext($request),
@@ -513,6 +516,7 @@ final class RecipeController extends AbstractController
             }
 
             $entityManager->flush();
+            $this->removeReplacedImage($oldImage, $recipe);
 
             $logger->info('recipe.edit.saved', array_merge(
                 $this->requestLogContext($request),
@@ -792,6 +796,14 @@ final class RecipeController extends AbstractController
         @unlink($pdf . '.sha1');
     }
 
+    /** Deletes the previous image once the new one is saved. */
+    private function removeReplacedImage(?string $oldImage, Recipe $recipe): void
+    {
+        if ($oldImage !== $recipe->getImagePath()) {
+            $this->removeStoredImage($oldImage);
+        }
+    }
+
     /** Removes an image this app stored; external URLs are left alone. */
     private function removeStoredImage(?string $imagePath): void
     {
@@ -817,7 +829,6 @@ final class RecipeController extends AbstractController
             $extension = $image->guessExtension() ?: 'jpg';
             $filename = bin2hex(random_bytes(16)) . '.' . $extension;
             $image->move($directory, $filename);
-            $this->removeStoredImage($recipe->getImagePath());
             $recipe->setImagePath('uploads/recipes/' . $filename);
 
             return true;
@@ -836,7 +847,6 @@ final class RecipeController extends AbstractController
             return false;
         }
 
-        $this->removeStoredImage($recipe->getImagePath());
         $recipe->setImagePath('uploads/recipes/' . $filename);
 
         return true;
@@ -874,9 +884,9 @@ final class RecipeController extends AbstractController
 
         if ($this->isCsrfTokenValid('delete' . $recipe->getId(), $token)) {
             $name = $recipe->getTitle();
-            $this->removeRecipeFiles($recipe);
             $entityManager->remove($recipe);
             $entityManager->flush();
+            $this->removeRecipeFiles($recipe);
             $this->addFlash('success', 'Recette "' . $name . '" supprimée.');
         } else {
             $this->addFlash('error', 'Jeton CSRF invalide.');
