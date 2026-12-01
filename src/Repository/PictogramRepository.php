@@ -43,7 +43,7 @@ class PictogramRepository extends ServiceEntityRepository
 			)
 			->setParameter('keyword', '%' . $keyword . '%')
 			->setParameter('wikimediaSource', Pictogram::SOURCE_WIKIMEDIA_COMMONS)
-			->orderBy('p.name', 'ASC')
+			->orderBy('p.name', \SortDirection::Ascending)
 			->setMaxResults($limit)
 			->getQuery()
 			->getResult();
