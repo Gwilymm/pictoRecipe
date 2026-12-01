@@ -7,6 +7,7 @@ use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
+use App\Service\ImageHosts;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 /**
@@ -16,16 +17,6 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
 class ImageProxyController extends AbstractController
 {
 	private const MAX_BYTES = 5 * 1024 * 1024;
-
-	private const ALLOWED_DOMAINS = [
-		'afcdn.com',
-		'marmiton.org',
-		'papillesetpupilles.fr',
-		'thumb.wikimedia.org',
-		'upload.wikimedia.org',
-		'images.openfoodfacts.org',
-		'static.openfoodfacts.org',
-	];
 
 	public function __construct(private HttpClientInterface $http, private LoggerInterface $logger) {}
 
@@ -42,15 +33,7 @@ class ImageProxyController extends AbstractController
 			return new Response('Invalid url', Response::HTTP_BAD_REQUEST);
 		}
 
-		$host = $parts['host'];
-		$allowed = false;
-		foreach (self::ALLOWED_DOMAINS as $domain) {
-			if (preg_match('/(^|\\.)' . preg_quote($domain, '/') . '$/i', $host)) {
-				$allowed = true;
-				break;
-			}
-		}
-		if (!$allowed) {
+		if (!ImageHosts::isAllowed($parts['host'])) {
 			return new Response('Host not allowed', Response::HTTP_FORBIDDEN);
 		}
 
