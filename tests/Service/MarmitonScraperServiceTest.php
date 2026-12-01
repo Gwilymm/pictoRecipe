@@ -249,4 +249,42 @@ class MarmitonScraperServiceTest extends TestCase
 		$this->assertContains('20 min', $values);
 		$this->assertContains('10 min', $values);
 	}
+
+	public function testExtractsUtensilsAndReplacesSponsoredProductByGenericName(): void
+	{
+		$html = <<<'HTML'
+		<html>
+		<body>
+		<script>var data = {"utensils":"couteau,cocotte,po\u00eale"};</script>
+		<div class="recipe-utensils">
+		    <div class="card-recipe-utensil needed-must-have needed-must-have--utensil">
+		        <div class="card-recipe-utensil__title"> 1 Incroyable Cocotte Cookut </div>
+		    </div>
+		    <div class="card-recipe-utensil needed-must-have needed-must-have--utensil">
+		        <div class="card-recipe-utensil__title">1 Gadget Miracle</div>
+		    </div>
+		    <div class="card-recipe-utensil">
+		        <div class="card-recipe-utensil__title"> 2   Saladiers </div>
+		        <div class="card-recipe-utensil__text">Les meilleures ventes</div>
+		    </div>
+		    <div class="card-recipe-utensil"><div class="card-recipe-utensil__title">1 Four</div></div>
+		    <div class="card-recipe-utensil"><div class="card-recipe-utensil__title">1 four</div></div>
+		</div>
+		</body>
+		</html>
+		HTML;
+
+		$responseMock = $this->createMock(ResponseInterface::class);
+		$responseMock->method('getContent')->willReturn($html);
+		$httpMock = $this->createMock(HttpClientInterface::class);
+		$httpMock->method('request')->willReturn($responseMock);
+
+		$result = (new MarmitonScraperService($httpMock, new NullLogger()))->fetchRecipe('https://dummy');
+
+		$this->assertSame([
+			['name' => 'cocotte', 'quantity' => 'cocotte'],
+			['name' => 'Saladiers', 'quantity' => '2 Saladiers'],
+			['name' => 'Four', 'quantity' => '1 Four'],
+		], $result['utensils']);
+	}
 }
