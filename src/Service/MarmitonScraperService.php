@@ -180,7 +180,7 @@ class MarmitonScraperService
 			'times' => $this->extractTimes($crawler),
 			'servings' => $this->extractServings($crawler),
 			'ingredients' => $ingredients ?: $this->ingredientsFromJsonLd($jsonLd),
-			'utensils' => $this->extractUtensils($crawler),
+			'utensils' => $this->extractUtensils($crawler, $html),
 			'steps' => $steps ?: $this->stepsFromJsonLd($jsonLd),
 		];
 
@@ -578,25 +578,43 @@ class MarmitonScraperService
 	/* -----------------------------------------
 	   EXTRACTION : USTENSILES
 	----------------------------------------- */
-	private function extractUtensils(Crawler $crawler): array
+	/** @return list<array{name: string, quantity: string}> */
+	private function extractUtensils(Crawler $crawler, string $html): array
 	{
+		// Noms génériques déclarés par la page, pour traduire les cartes sponsorisées
+		$generic = [];
+		if (preg_match('/"utensils":("(?:[^"\\\\]|\\\\.)*")/', $html, $match)) {
+			$generic = array_filter(array_map('trim', explode(',', (string) json_decode($match[1]))));
+		}
+
 		$result = [];
 
-		$crawler->filter('.mrtn-recette_utensils .card-utensil')->each(function (Crawler $node) use (&$result) {
+		$crawler->filter('.recipe-utensils .card-recipe-utensil')->each(function (Crawler $node) use (&$result, $generic) {
+			$title = $node->filter('.card-recipe-utensil__title');
+			if (!$title->count()) {
+				return;
+			}
 
-			$quantity = $node->filter('.card-utensil-quantity')->count()
-				? trim($node->filter('.card-utensil-quantity')->text())
-				: '';
+			// « 1 Couteau » : quantité puis nom
+			$label = trim(preg_replace('/\s+/u', ' ', $title->text()));
+			$name = preg_replace('/^\d+(?:[.,]\d+)?\s+/', '', $label);
 
-			$name = $node->attr('data-name') ?: '';
+			// La carte « incontournable » affiche un produit publicitaire : seul son nom générique est gardé
+			if (str_contains((string) $node->attr('class'), 'needed-must-have')) {
+				$matches = array_filter($generic, static fn (string $g): bool => mb_stripos($name, $g) !== false);
+				if (!$matches) {
+					return;
+				}
+				$name = $label = reset($matches);
+			}
 
-			$result[] = [
-				'name' => $name,
-				'quantity' => $quantity,
-			];
+			if ($name !== '') {
+				// Indexé par nom : un doublon créerait deux fois le même ustensile à l'import
+				$result[mb_strtolower($name)] ??= ['name' => mb_substr($name, 0, 255), 'quantity' => $label];
+			}
 		});
 
-		return $result;
+		return array_values($result);
 	}
 
 	/* -----------------------------------------
