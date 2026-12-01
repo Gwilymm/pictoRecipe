@@ -49,6 +49,20 @@ services:
       - database_data_dev:/var/lib/postgresql/data
     networks:
       - pictorecette-network
+  # Traduction en -> fr des recettes. Depuis l'app : http://libretranslate:5000
+  libretranslate:
+    image: libretranslate/libretranslate:latest
+    container_name: pictorecette-translate-dev
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5000:5000"
+    environment:
+      LT_LOAD_ONLY: en,fr
+    volumes:
+      # Modèles téléchargés au premier démarrage
+      - libretranslate_models:/home/libretranslate/.local
+    networks:
+      - pictorecette-network
   dozzle:
     image: amir20/dozzle:latest
     container_name: dozzle
@@ -67,6 +81,7 @@ services:
 volumes:
   database_data_dev:
   dozzle_data:
+  libretranslate_models:
 
 networks:
   pictorecette-network:
