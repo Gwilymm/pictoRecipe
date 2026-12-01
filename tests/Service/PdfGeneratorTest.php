@@ -41,4 +41,14 @@ final class PdfGeneratorTest extends TestCase
 
 		self::assertSame($html, (new PdfGenerator())->inlineLocalImages($html, $this->root . '/public'));
 	}
+
+	public function testKeepsOnlyKnownExternalImageHosts(): void
+	{
+		$html = (new PdfGenerator())->inlineLocalImages(
+			'<img src="https://evil.example/x.png"><img src="https://static.arasaac.org/a.png">',
+			$this->root . '/public'
+		);
+
+		self::assertSame('<img src=""><img src="https://static.arasaac.org/a.png">', $html);
+	}
 }

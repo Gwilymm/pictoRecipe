@@ -199,11 +199,15 @@ final class ImportedRecipeFactory
 	private function normalizeAmount(string $raw): string
 	{
 		$raw = str_replace(',', '.', trim($raw));
-		if (!is_numeric($raw)) {
-			// Motifs du type « 1 1/2 » : le premier nombre
-			$raw = preg_match('/\d+(?:\.\d+)?/u', $raw, $match) ? $match[0] : '0';
+		// "1 1/2" → 1.5 and "1/2" → 0.5; plain numbers like "2.5" use the second branch
+		if (preg_match('/(?:(\d+)\s+)?(\d+)\/(\d+)/', $raw, $m)) {
+			$value = (int) ($m[1] ?? 0) + ((int) $m[3] > 0 ? (int) $m[2] / (int) $m[3] : 0);
+		} elseif (preg_match('/\d+(?:\.\d+)?/', $raw, $m)) {
+			$value = (float) $m[0];
+		} else {
+			return '0.00';
 		}
 
-		return number_format((float) $raw, 2, '.', '');
+		return number_format($value, 2, '.', '');
 	}
 }

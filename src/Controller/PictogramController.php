@@ -245,15 +245,6 @@ final class PictogramController extends AbstractController
 		$dir = $this->getParameter('pictogram_directory');
 		$mime = $file->getMimeType();
 
-		if ($mime === 'image/svg+xml') {
-			$filename = uniqid() . '.svg';
-			$file->move($dir, $filename);
-			$pictogram->setFilePath('uploads/pictograms/' . $filename);
-			$pictogram->setFormat('svg');
-
-			return;
-		}
-
 		$filename = uniqid() . '.png';
 		$destination = $dir . DIRECTORY_SEPARATOR . $filename;
 		if ($this->convertToPng($file->getPathname(), $destination, $mime)) {
@@ -532,7 +523,6 @@ final class PictogramController extends AbstractController
 			'image/png',
 			'image/webp',
 			'image/gif',
-			'image/svg+xml',
 		];
 
 		if (!in_array($contentType, $allowedMimeTypes, true)) {
@@ -544,7 +534,6 @@ final class PictogramController extends AbstractController
 			'image/png' => 'png',
 			'image/webp' => 'webp',
 			'image/gif' => 'gif',
-			'image/svg+xml' => 'svg',
 		];
 
 		$extension = $extensions[$contentType] ?? 'img';
