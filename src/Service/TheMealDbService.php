@@ -3,6 +3,7 @@
 namespace App\Service;
 
 use Symfony\Contracts\HttpClient\HttpClientInterface;
+use Symfony\Contracts\HttpClient\ResponseInterface;
 
 /**
  * Récupère une recette TheMealDB et la renvoie en français,
@@ -11,7 +12,9 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
 final class TheMealDbService
 {
     /** Clé de test publique de TheMealDB. */
-    private const LOOKUP_URL = 'https://www.themealdb.com/api/json/v1/1/lookup.php';
+    private const API_URL = 'https://www.themealdb.com/api/json/v1/1/';
+
+    private const SEARCH_LIMIT = 40;
 
     private const FRACTIONS = ['½' => 0.5, '¼' => 0.25, '¾' => 0.75, '⅓' => 1 / 3, '⅔' => 2 / 3];
 
@@ -32,13 +35,8 @@ final class TheMealDbService
             throw new \InvalidArgumentException('Adresse TheMealDB invalide.');
         }
 
-        $data = $this->httpClient->request('GET', self::LOOKUP_URL, [
-            'query' => ['i' => $match[1]],
-            'timeout' => 10,
-        ])->toArray();
-
-        $meal = $data['meals'][0] ?? null;
-        if (!is_array($meal)) {
+        $meal = $this->meals($this->request('lookup.php', ['i' => $match[1]]))[0] ?? null;
+        if ($meal === null) {
             return null;
         }
 
@@ -69,6 +67,65 @@ final class TheMealDbService
             'ingredients' => array_map($this->ingredient(...), $translatedMeasures, $translatedNames),
             'steps' => array_map(static fn (string $text): array => ['text' => $text], $translatedSteps),
         ];
+    }
+
+    /**
+     * Recherche à partir d'un mot-clé français, par nom de plat et par ingrédient.
+     *
+     * @param string|null $category « Vegan » ou « Vegetarian », pour restreindre les résultats
+     *
+     * @return list<array{title: string, url: string, image: ?string, source: string}>
+     */
+    public function search(string $query, ?string $category = null): array
+    {
+        $query = trim($query);
+        $responses = [];
+
+        if ($query !== '') {
+            $english = $this->translator->translateQuery($query);
+            // Les requêtes partent ensemble, la lecture vient ensuite.
+            $responses = [
+                $this->request('search.php', ['s' => $english]),
+                $this->request('filter.php', ['i' => $english]),
+            ];
+        }
+        $allowed = $category === null ? null : $this->request('filter.php', ['c' => $category]);
+
+        $found = [];
+        foreach ($responses as $response) {
+            foreach ($this->meals($response) as $meal) {
+                $found[$meal['idMeal']] ??= $meal;
+            }
+        }
+
+        if ($allowed !== null) {
+            $inCategory = array_column($this->meals($allowed), null, 'idMeal');
+            $found = $query === '' ? $inCategory : array_intersect_key($found, $inCategory);
+        }
+
+        $found = array_slice(array_values($found), 0, self::SEARCH_LIMIT);
+        $titles = $this->translator->translateSteps(array_column($found, 'strMeal'));
+
+        return array_map(static fn (array $meal, string $title): array => [
+            'title' => $title,
+            'url' => 'https://www.themealdb.com/meal/' . (int) $meal['idMeal'],
+            'image' => $meal['strMealThumb'] ?? null,
+            'source' => 'themealdb',
+        ], $found, $titles);
+    }
+
+    /** @param array<string,string> $query */
+    private function request(string $endpoint, array $query): ResponseInterface
+    {
+        return $this->httpClient->request('GET', self::API_URL . $endpoint, ['query' => $query, 'timeout' => 10]);
+    }
+
+    /** @return list<array<string,mixed>> */
+    private function meals(ResponseInterface $response): array
+    {
+        $meals = $response->toArray()['meals'] ?? null;
+
+        return is_array($meals) ? $meals : [];
     }
 
     /**

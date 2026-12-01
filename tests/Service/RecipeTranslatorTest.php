@@ -22,7 +22,7 @@ final class RecipeTranslatorTest extends TestCase
 
     public function testIngredientNamesKeepTheirOrder(): void
     {
-        $result = $this->translator()->translateIngredientNames(['garlic', 'Caster Sugar', 'basil']);
+        $result = $this->translator()->translateIngredientNames(['Garlic', 'Caster Sugar', 'basil']);
 
         self::assertSame(['FR garlic', 'sucre en poudre', 'FR basil'], $result);
         self::assertSame([['garlic', 'basil']], $this->sent);

@@ -26,7 +26,7 @@
 
 			<ul class="grid gap-4 md:grid-cols-3">
 				{% for option in [
-					{t: 'Rechercher en ligne', d: 'Trouver une recette sur Marmiton, Cuisine AZ ou Papilles & Pupilles et l’importer.', p: path('app_recipe_search'), i: 'lucide:search', bg: 'bg-step-soft'},
+					{t: 'Rechercher en ligne', d: 'Trouver une recette sur Marmiton, Cuisine AZ, Papilles & Pupilles ou TheMealDB et l’importer.', p: path('app_recipe_search'), i: 'lucide:search', bg: 'bg-step-soft'},
 					{t: 'Coller une adresse', d: 'Vous avez déjà le lien d’une recette ? Collez-le pour l’importer.', p: path('app_recipe_import'), i: 'lucide:link', bg: 'bg-ingredient-soft'},
 					{t: 'Créer à la main', d: 'Saisir le titre, les ingrédients et les étapes vous-même.', p: path('app_recipe_new', {mode: 'manuel'}), i: 'lucide:pencil', bg: 'bg-utensil-soft'}
 				] %}

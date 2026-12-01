@@ -1,7 +1,7 @@
 import { Controller } from '@hotwired/stimulus';
 import { esc, CLOCK_ICON, IMAGE_ICON } from '../lib/ui.js';
 
-const SOURCE_LABELS = { cuisineaz: 'Cuisine AZ', papillesetpupilles: 'Papilles & Pupilles', marmiton: 'Marmiton' };
+const SOURCE_LABELS = { cuisineaz: 'Cuisine AZ', papillesetpupilles: 'Papilles & Pupilles', marmiton: 'Marmiton', themealdb: 'TheMealDB' };
 
 export default class extends Controller {
 	static targets = [
@@ -111,7 +111,15 @@ export default class extends Controller {
 				body: JSON.stringify({ q: searchQuery.replace(/-/g, ' '), limit: 40 })
 			});
 
-			const results = await Promise.allSettled([ marmitonReq, cuisineReq, papillesReq ]);
+			// TheMealDB ne sait filtrer que vegan et végétarien : ignoré pour les autres options
+			const otherFilters = criteria.withoutGluten || criteria.withoutDairyProducts || criteria.withoutOven || criteria.raw;
+			const mealDbReq = otherFilters ? Promise.resolve(null) : fetch('/api/themealdb/search', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ q: criteria.query, vegan: criteria.vegan, vegetarian: criteria.vegetarian })
+			});
+
+			const results = await Promise.allSettled([ marmitonReq, cuisineReq, papillesReq, mealDbReq ]);
 			let combined = [];
 
 			// Process Marmiton result
@@ -159,6 +167,17 @@ export default class extends Controller {
 				}
 			} else {
 				console.debug('Papilles & Pupilles search failed', results[ 2 ]?.reason);
+			}
+
+			if (results[ 3 ]?.status === 'fulfilled' && results[ 3 ].value?.ok) {
+				try {
+					const data4 = await results[ 3 ].value.json();
+					combined = combined.concat(data4.results || []);
+				} catch (e) {
+					console.error('TheMealDB response handling error', e);
+				}
+			} else if (!otherFilters) {
+				console.debug('TheMealDB search failed', results[ 3 ]?.reason ?? results[ 3 ]?.value?.status);
 			}
 
 			if (combined.length > 0) {
@@ -425,7 +444,9 @@ export default class extends Controller {
 			? '/api/cuisineaz/recipe'
 			: source === 'papillesetpupilles' || (url && url.includes('papillesetpupilles'))
 				? '/api/papillesetpupilles/recipe'
-				: '/api/marmiton/recipe';
+				: source === 'themealdb'
+					? '/api/themealdb/recipe'
+					: '/api/marmiton/recipe';
 		const res = await fetch(endpoint, {
 			method: 'POST',
 			headers: { 'Content-Type': 'application/json' },
