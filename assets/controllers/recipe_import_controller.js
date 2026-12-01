@@ -32,7 +32,9 @@ export default class extends Controller {
 				? '/api/cuisineaz/recipe'
 				: url.includes('papillesetpupilles.fr')
 					? '/api/papillesetpupilles/recipe'
-					: '/api/marmiton/recipe';
+					: url.includes('themealdb.com')
+						? '/api/themealdb/recipe'
+						: '/api/marmiton/recipe';
 			const res = await fetch(endpoint, {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
