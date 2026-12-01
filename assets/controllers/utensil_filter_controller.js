@@ -1,5 +1,7 @@
 import { Controller } from '@hotwired/stimulus';
 
+const REMOVE_ICON = '<svg xmlns="http://www.w3.org/2000/svg" class="size-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>';
+
 export default class extends Controller {
 	static targets = [ 'searchInput', 'card', 'grid', 'counter', 'visibleCount', 'noResults', 'pagination', 'pageInfo', 'selected', 'emptySelected' ];
 	static values = { itemsPerPage: { type: Number, default: 8 } };
@@ -34,19 +36,26 @@ export default class extends Controller {
 		this.emptySelectedTarget.classList.toggle('hidden', checked.length > 0);
 	}
 
+	// Removable tile: clicking it unticks the utensil's checkbox, which fires "change" like a manual click
 	chip(card) {
-		const chip = document.createElement('span');
-		chip.className = 'badge badge-lg gap-2';
-		const img = card.querySelector('img');
-		if (img) {
-			const icon = document.createElement('img');
-			icon.src = img.src;
-			icon.alt = '';
-			icon.className = 'h-6 w-6 object-contain';
-			chip.append(icon);
-		}
-		chip.append(card.dataset.name);
-		return chip;
+		const name = card.dataset.name;
+		const button = document.createElement('button');
+		button.type = 'button';
+		button.className = 'btn btn-outline h-auto gap-3 py-2 px-3 text-base';
+		button.setAttribute('aria-label', `Retirer ${name}`);
+		button.addEventListener('click', () => {
+			const chips = this.selectedTarget.children;
+			const index = [ ...chips ].indexOf(button);
+			card.querySelector('input').click();
+			// the removed tile had the focus: hand it to its neighbour for keyboard users
+			(chips[Math.min(index, chips.length - 1)] ?? this.searchInputTarget).focus();
+		});
+
+		const tile = card.querySelector('.picto-tile').cloneNode(true);
+		tile.className = 'picto-tile w-16';
+		button.append(tile, name);
+		button.insertAdjacentHTML('beforeend', REMOVE_ICON);
+		return button;
 	}
 
 	normalize(value) {
