@@ -778,67 +778,45 @@ final class RecipeController extends AbstractController
 
     private function mapPictogramsOnRecipe(Recipe $recipe, \App\Repository\PictogramRepository $pictogramRepository): void
     {
-        foreach ($recipe->getIngredients() as $ingredient) {
-            $url = $ingredient->getPictogramUrl();
-            if (! $url) {
-                $ingredient->setPictogram(null);
-                continue;
-            }
+        $targets = [...$recipe->getIngredients()->toArray(), ...$recipe->getSteps()->toArray(), ...$recipe->getUtensils()->toArray()];
 
-            // Local pictograms are served from /uploads/pictograms/<file>
-            if (str_contains($url, 'uploads/pictograms')) {
-                // normalize to stored filePath (no leading slash)
-                $filePath = ltrim(parse_url($url, PHP_URL_PATH) ?: $url, '/');
-                $local = $pictogramRepository->findOneBy(['filePath' => $filePath]);
-                if ($local) {
-                    $ingredient->setPictogram($local);
-                }
-            } else {
-                // External ARASAAC URL — do not set a local relation
-                $ingredient->setPictogram(null);
-            }
+        // One query for all local pictograms of the recipe, instead of one per item
+        $paths = array_values(array_unique(array_filter(array_map(fn ($t) => $this->localPictogramPath($t->getPictogramUrl()), $targets))));
+        $byPath = [];
+        foreach ($paths ? $pictogramRepository->findBy(['filePath' => $paths]) : [] as $pictogram) {
+            $byPath[$pictogram->getFilePath()] = $pictogram;
         }
 
-        // Steps may contain multiple pictogramUrls (array) or single pictogramUrl — handle only single URL mapping on step.pictogramUrl
-        foreach ($recipe->getSteps() as $step) {
-            $url = $step->getPictogramUrl();
-            if (! $url) {
-                $step->setPictogram(null);
-                continue;
-            }
+        foreach ($targets as $target) {
+            $path = $this->localPictogramPath($target->getPictogramUrl());
+            $target->setPictogram($path !== null ? ($byPath[$path] ?? null) : null);
+        }
+    }
 
-            if (str_contains($url, 'uploads/pictograms')) {
-                $filePath = ltrim(parse_url($url, PHP_URL_PATH) ?: $url, '/');
-                $local = $pictogramRepository->findOneBy(['filePath' => $filePath]);
-                if ($local) {
-                    $step->setPictogram($local);
-                }
-            } else {
-                $step->setPictogram(null);
-            }
+    /** Path of a local pictogram (served from /uploads/pictograms/<file>), or null for external URLs. */
+    private function localPictogramPath(?string $url): ?string
+    {
+        if (!$url || !str_contains($url, 'uploads/pictograms')) {
+            return null;
         }
 
-        // Utensils are managed separately (in form they are a collection of choices), but if any utensil entity has a pictogramUrl field we map it similarly — check for method existence
-        if (method_exists($recipe, 'getUtensils')) {
-            foreach ($recipe->getUtensils() as $utensil) {
-                if (! method_exists($utensil, 'getPictogramUrl')) {
-                    continue;
-                }
-                $url = $utensil->getPictogramUrl();
-                if (! $url) {
-                    $utensil->setPictogram(null);
-                    continue;
-                }
-                if (str_contains($url, 'uploads/pictograms')) {
-                    $filePath = ltrim(parse_url($url, PHP_URL_PATH) ?: $url, '/');
-                    $local = $pictogramRepository->findOneBy(['filePath' => $filePath]);
-                    if ($local) {
-                        $utensil->setPictogram($local);
-                    }
-                } else {
-                    $utensil->setPictogram(null);
-                }
-            }
+        return ltrim(parse_url($url, PHP_URL_PATH) ?: $url, '/');
+    }
+
+    /** Removes the stored image and cached PDF of a recipe. */
+    private function removeRecipeFiles(Recipe $recipe): void
+    {
+        $this->removeStoredImage($recipe->getImagePath());
+        $pdf = rtrim($this->getParameter('kernel.project_dir'), '/') . '/public/cache/pdf/' . $recipe->getId() . '.pdf';
+        @unlink($pdf);
+        @unlink($pdf . '.sha1');
+    }
+
+    /** Removes an image this app stored; external URLs are left alone. */
+    private function removeStoredImage(?string $imagePath): void
+    {
+        if ($imagePath && str_starts_with($imagePath, 'uploads/recipes/')) {
+            @unlink($this->getParameter('recipe_image_directory') . '/' . basename($imagePath));
         }
     }
 
@@ -859,6 +837,7 @@ final class RecipeController extends AbstractController
             $extension = $image->guessExtension() ?: 'jpg';
             $filename = bin2hex(random_bytes(16)) . '.' . $extension;
             $image->move($directory, $filename);
+            $this->removeStoredImage($recipe->getImagePath());
             $recipe->setImagePath('uploads/recipes/' . $filename);
 
             return true;
@@ -877,6 +856,7 @@ final class RecipeController extends AbstractController
             return false;
         }
 
+        $this->removeStoredImage($recipe->getImagePath());
         $recipe->setImagePath('uploads/recipes/' . $filename);
 
         return true;
@@ -914,6 +894,7 @@ final class RecipeController extends AbstractController
 
         if ($this->isCsrfTokenValid('delete' . $recipe->getId(), $token)) {
             $name = $recipe->getTitle();
+            $this->removeRecipeFiles($recipe);
             $entityManager->remove($recipe);
             $entityManager->flush();
             $this->addFlash('success', 'Recette "' . $name . '" supprimée.');
