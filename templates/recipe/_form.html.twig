@@ -561,6 +561,12 @@
 			<div class="mb-6" data-controller="utensil-filter" data-utensil-filter-items-per-page-value="9">
 				{% if form.utensils|length > 0 %}
 					<div class="mb-5">
+						<p class="text-sm font-semibold text-base-content mb-2">Ustensiles sélectionnés</p>
+						<div class="flex flex-wrap gap-2" data-utensil-filter-target="selected"></div>
+						<p class="text-sm text-muted" data-utensil-filter-target="emptySelected">Aucun ustensile sélectionné pour le moment.</p>
+					</div>
+
+					<div class="mb-5">
 						<div class="join w-full">
 							<input
 								type="search"
@@ -608,8 +614,8 @@
 					<div class="flex flex-col sm:flex-row justify-between items-center gap-3 mt-5" data-utensil-filter-target="pagination">
 						<div class="text-sm text-muted" data-utensil-filter-target="pageInfo"></div>
 						<div class="join">
-							<button type="button" class="join-item btn btn-sm" aria-label="Page précédente" data-action="utensil-filter#prevPage">«</button>
-							<button type="button" class="join-item btn btn-sm" aria-label="Page suivante" data-action="utensil-filter#nextPage">»</button>
+							<button type="button" class="join-item btn" aria-label="Page précédente" data-action="utensil-filter#prevPage"><svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewbox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg></button>
+							<button type="button" class="join-item btn" aria-label="Page suivante" data-action="utensil-filter#nextPage"><svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewbox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg></button>
 						</div>
 					</div>
 				{% else %}
