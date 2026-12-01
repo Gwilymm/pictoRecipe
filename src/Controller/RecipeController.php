@@ -4,8 +4,10 @@ namespace App\Controller;
 
 use Psr\Log\LoggerInterface;
 use App\Entity\Recipe;
+use App\Entity\Utensil;
 use App\Form\RecipeType;
 use App\Repository\RecipeRepository;
+use App\Service\ImportedRecipeFactory;
 use App\Service\PdfGenerator;
 use App\Service\RemoteImageDownloader;
 use App\Service\MarmitonApiService;
@@ -82,12 +84,25 @@ final class RecipeController extends AbstractController
         Request $request,
         EntityManagerInterface $entityManager,
         \App\Repository\PictogramRepository $pictogramRepository,
+        ImportedRecipeFactory $importedRecipeFactory,
         #[Autowire(service: 'monolog.logger')]
         LoggerInterface $logger
     ): Response
     {
-        $recipe = new Recipe();
-        $form = $this->createForm(RecipeType::class, $recipe);
+        // Recette importée : ses données voyagent avec le formulaire, rien n'est écrit avant la validation.
+        $importPayload = $request->request->get('import_payload');
+        try {
+            $recipe = $importPayload === null
+                ? new Recipe()
+                : $importedRecipeFactory->create(json_decode((string) $importPayload, true));
+        } catch (\InvalidArgumentException $e) {
+            $this->addFlash('error', $e->getMessage());
+
+            return $this->redirectToRoute('app_recipe_import', [], Response::HTTP_SEE_OTHER);
+        }
+
+        $newUtensils = $recipe->getUtensils()->filter(static fn (Utensil $utensil): bool => $utensil->getId() === null)->getValues();
+        $form = $this->createForm(RecipeType::class, $recipe, ['new_utensils' => $newUtensils]);
 
         if (!$request->isMethod('POST')) {
             $logger->info('recipe.new.opened', $this->requestLogContext($request));
@@ -120,6 +135,10 @@ final class RecipeController extends AbstractController
             // mark updatedAt so cache invalidation works correctly
             $recipe->setUpdatedAt(new \DateTime());
 
+            // Les ustensiles importés encore inconnus ne sont créés que s'ils sont restés cochés
+            foreach ($recipe->getUtensils() as $utensil) {
+                $entityManager->persist($utensil);
+            }
             $entityManager->persist($recipe);
 
             foreach ($this->recipeStepsLogContext($recipe) as $stepContext) {
@@ -161,6 +180,7 @@ final class RecipeController extends AbstractController
         return $this->render('recipe/new.html.twig', [
             'recipe' => $recipe,
             'form' => $form,
+            'import_payload' => $importPayload,
         ]);
     }
 

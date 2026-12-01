@@ -23,6 +23,7 @@ import PictogramFilterController from './controllers/pictogram_filter_controller
 import ModalController from './controllers/modal_controller.js';
 import WikimediaImagePickerController from './controllers/wikimedia_image_picker_controller.js';
 import RecipeImageCropController from './controllers/recipe_image_crop_controller.js';
+import ImportDraftController from './controllers/import_draft_controller.js';
 
 app.register('pictogram-filter', PictogramFilterController);
 app.register('utensil-filter', UtensilFilterController);
@@ -39,5 +40,6 @@ app.register('pictogram-autofill', PictogramAutofillController);
 app.register('picto-search', PictoSearchController);
 app.register('modal', ModalController);
 app.register('sort', SortController);
+app.register('import-draft', ImportDraftController);
 
 export { app };

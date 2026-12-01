@@ -18,6 +18,7 @@ class IngredientType extends AbstractType
     {
         $builder
             ->add('name', TextType::class, [
+                'empty_data' => '',
                 'attr' => ['class' => 'input input-bordered w-full', 'placeholder' => 'Nom de l\'ingrédient', 'aria-label' => 'Nom de l\'ingrédient'],
             ])
             ->add('section', TextType::class, [
@@ -26,6 +27,8 @@ class IngredientType extends AbstractType
             ])
             ->add('amount', NumberType::class, [
                 'scale' => 2,
+                // Quantité vide : 0, masqué à l'affichage
+                'empty_data' => '0',
                 'attr' => ['class' => 'input input-bordered w-28', 'step' => '0.01', 'aria-label' => 'Quantité'],
             ])
             ->add('unit', TextType::class, [
