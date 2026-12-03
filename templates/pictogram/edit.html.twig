@@ -5,7 +5,7 @@
 
 {% block body %}
 	<div class="mx-auto w-full max-w-4xl">
-	<h1 class="text-3xl font-bold mb-6">Modifier le pictogramme</h1>
+	<h1 class="text-3xl font-semibold mb-6">Modifier le pictogramme</h1>
 
 	{# Alerte d'erreur qui s'efface automatiquement #}
 	{% set hasErrors = form.vars.errors|length > 0 or form.name.vars.errors|length > 0 %}
@@ -15,7 +15,7 @@
 				<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z"/>
 			</svg>
 			<div>
-				<h3 class="font-bold">Erreur de validation</h3>
+				<h3 class="font-semibold">Erreur de validation</h3>
 				{% for error in form.vars.errors %}
 					<p class="text-sm">{{ error.message }}</p>
 				{% endfor %}

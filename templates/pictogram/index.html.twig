@@ -29,7 +29,7 @@
 							<img src="{{ asset(pictogram.filePath) }}" alt="" loading="lazy">
 						</div>
 						<div class="space-y-1">
-							<h2 class="line-clamp-2 text-sm font-bold leading-tight">{{ pictogram.name }}</h2>
+							<h2 class="line-clamp-2 text-sm font-semibold leading-tight">{{ pictogram.name }}</h2>
 							<p class="text-xs text-muted">{{ pictogram.format|upper }} · {{ pictogram.sourceDisplayName }}</p>
 							{% if not pictogram.validated %}
 								<p class="text-sm font-bold text-error">À valider</p>

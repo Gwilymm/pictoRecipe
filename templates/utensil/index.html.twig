@@ -31,7 +31,7 @@
 								{{ ux_icon('lucide:image', { class: 'size-1/3 text-base-300', 'aria-hidden': 'true' }) }}
 							{% endif %}
 						</div>
-						<h2 class="line-clamp-2 text-sm font-bold leading-tight">{{ utensil.name }}</h2>
+						<h2 class="line-clamp-2 text-sm font-semibold leading-tight">{{ utensil.name }}</h2>
 						<a href="{{ path('app_utensil_edit', {id: utensil.id}) }}" class="btn btn-sm btn-outline mt-auto" aria-label="Modifier {{ utensil.name }}">
 							{{ ux_icon('lucide:pencil', { class: 'size-5', 'aria-hidden': 'true' }) }}
 							Modifier

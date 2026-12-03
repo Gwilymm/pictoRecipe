@@ -159,7 +159,7 @@
 
 	/* Pastille numéro d'étape */
 	.step-badge {
-		@apply inline-grid size-8 shrink-0 place-items-center rounded-full font-display text-base font-bold;
+		@apply inline-grid size-8 shrink-0 place-items-center rounded-full font-display text-base font-semibold;
 		background: var(--color-accent);
 		color: var(--color-accent-content);
 	}

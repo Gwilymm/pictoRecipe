@@ -7,7 +7,7 @@
 		{# Accroche #}
 		<section class="grid items-center gap-10 lg:grid-cols-[1.1fr_1fr]" aria-labelledby="home-title">
 			<div class="space-y-6">
-				<h1 id="home-title" class="text-3xl leading-tight">La cuisine expliquée avec des images</h1>
+				<h1 id="home-title" class="text-4xl leading-tight lg:text-5xl">La cuisine expliquée avec des images</h1>
 				<p class="max-w-xl text-lg">
 					PictoRecette transforme une recette en fiche illustrée : chaque ingrédient, chaque ustensile et chaque étape a son pictogramme.
 					Pour cuisiner en autonomie, apprendre ou accompagner.
@@ -49,14 +49,14 @@
 		{# Pour qui #}
 		<section class="space-y-5" aria-labelledby="home-audience">
 			<h2 id="home-audience" class="text-xl">Pour qui ?</h2>
-			<ul class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+			<ul class="grid divide-y divide-base-300 rounded-box border border-base-300 bg-base-100 sm:grid-cols-2 sm:divide-y-0">
 				{% for who in [
 					{t: 'IME et ULIS', d: 'Des fiches lisibles pour les ateliers cuisine.'},
 					{t: 'Orthophonistes', d: 'Un support visuel pour travailler le vocabulaire et la séquence.'},
 					{t: 'Éducateurs', d: 'Préparer une activité en quelques minutes.'},
 					{t: 'Familles', d: 'Cuisiner ensemble, pas à pas.'}
 				] %}
-					<li class="rounded-box border border-base-300 bg-base-100 p-5">
+					<li class="p-5">
 						<h3 class="text-base">{{ who.t }}</h3>
 						<p class="mt-1 text-sm text-muted">{{ who.d }}</p>
 					</li>
@@ -87,12 +87,12 @@
 		{# Raccourcis #}
 		<section class="grid gap-4 md:grid-cols-3" aria-label="Raccourcis">
 			{% for link in [
-				{t: 'Rechercher une recette', d: 'Trouver une idée sur les sites de recettes.', p: path('app_recipe_search'), i: 'lucide:search', bg: 'bg-step-soft'},
-				{t: 'Importer une recette', d: 'Partir d’une recette existante.', p: path('app_recipe_import'), i: 'lucide:link', bg: 'bg-ingredient-soft'},
-				{t: 'Gérer les pictogrammes', d: 'Ajouter vos propres images.', p: path('app_pictogram_index'), i: 'lucide:image', bg: 'bg-utensil-soft'}
+				{t: 'Rechercher une recette', d: 'Trouver une idée sur les sites de recettes.', p: path('app_recipe_search'), i: 'lucide:search'},
+				{t: 'Importer une recette', d: 'Partir d’une recette existante.', p: path('app_recipe_import'), i: 'lucide:link'},
+				{t: 'Gérer les pictogrammes', d: 'Ajouter vos propres images.', p: path('app_pictogram_index'), i: 'lucide:image'}
 			] %}
-				<a href="{{ link.p }}" class="flex items-start gap-4 rounded-box p-5 no-underline {{ link.bg }} hover:outline-2 hover:outline-base-300">
-					{{ ux_icon(link.i, { class: 'size-6 shrink-0', 'aria-hidden': 'true' }) }}
+				<a href="{{ link.p }}" class="flex items-start gap-4 rounded-box border border-base-300 bg-base-100 p-5 no-underline transition-colors hover:bg-base-200">
+					{{ ux_icon(link.i, { class: 'size-6 shrink-0 text-primary', 'aria-hidden': 'true' }) }}
 					<span>
 						<span class="block font-display font-semibold">{{ link.t }}</span>
 						<span class="mt-1 block text-sm">{{ link.d }}</span>
