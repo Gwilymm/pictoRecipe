@@ -6,7 +6,7 @@ Maquettes de référence : canvas « PictoRecette — Refonte design system » (
 
 | Point | Constat | Conséquence |
 |---|---|---|
-| Stack front | Symfony 7.3, AssetMapper, TailwindBundle (Tailwind **v4.1.11**), DaisyUI **5.5.3** vendorisé, Stimulus + Turbo, UX Icons | Pas de build Node. Le design system passe par **un seul fichier CSS** |
+| Stack front | Symfony 7.4, AssetMapper, TailwindBundle (Tailwind **v4.1.11**), DaisyUI **5.5.3** vendorisé, Stimulus + Turbo, UX Icons | Pas de build Node. Le design system passe par **un seul fichier CSS** |
 | Usage DaisyUI | ~105 `btn`, 35 `card`, 19 `badge`, 19 `alert`… et des couleurs **sémantiques** (`bg-base-100` ×33, `text-primary` ×20, `border-base-300` ×35) | Bonne nouvelle : en redéfinissant les thèmes DaisyUI, **~80 % du site change d'apparence sans toucher aux templates** |
 | Couleurs en dur | Très peu (`text-gray-500/600`, `text-yellow-400`, `text-blue-*`) | Nettoyage rapide |
 | Thème | `theme_controller.js` pose `data-theme="light"/"dark"` (thèmes DaisyUI par défaut) | On remplace par `pictorecette` / `pictorecette-dark` |
