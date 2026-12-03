@@ -8,7 +8,7 @@ use App\Entity\Utensil;
 use App\Form\RecipeType;
 use App\Repository\RecipeRepository;
 use App\Service\ImportedRecipeFactory;
-use App\Service\PdfGenerator;
+use App\Service\RecipePdfCache;
 use App\Service\RemoteImageDownloader;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -26,9 +26,6 @@ use Symfony\Component\Routing\Attribute\Route;
 #[Route('/recipe')]
 final class RecipeController extends AbstractController
 {
-    private const PDF_GENERATION_TIMEOUT_SECONDS = 120;
-    private const PDF_LOCK_WAIT_SECONDS = 25;
-
     public function __construct(
         private readonly RemoteImageDownloader $remoteImageDownloader,
     ) {}
@@ -198,278 +195,40 @@ final class RecipeController extends AbstractController
         ]);
     }
 
-    #[Route('/preview/save', name: 'app_recipe_preview_save', methods: ['POST'])]
-    public function previewSave(Request $request, EntityManagerInterface $entityManager, \App\Repository\PictogramRepository $pictogramRepository): Response
-    {
-        // Determine if this is an update (id present) or a new recipe
-        $data = $request->request->get('recipe');
-        $id = is_array($data) && array_key_exists('id', $data) ? $data['id'] : null;
-
-        if ($id) {
-            $recipe = $entityManager->getRepository(Recipe::class)->find($id);
-            if (! $recipe) {
-                $this->addFlash('error', 'Recette introuvable.');
-                return $this->redirectToRoute('app_recipe_index');
-            }
-        } else {
-            $recipe = new Recipe();
-        }
-
-        $form = $this->createForm(RecipeType::class, $recipe);
-        $form->handleRequest($request);
-
-        $oldImage = $recipe->getImagePath();
-        if ($form->isSubmitted() && $form->isValid() && $this->storeRecipeImage($form, $recipe)) {
-            // ensure positions are set
-            $this->normalizeIngredientPositions($recipe);
-            $position = 0;
-            foreach ($recipe->getSteps() as $step) {
-                $step->setPosition($position++);
-            }
-
-            // Map pictogramUrl -> Pictogram relation for local pictograms
-            $this->mapPictogramsOnRecipe($recipe, $pictogramRepository);
-
-            // update timestamp to indicate recipe changed
-            $recipe->setUpdatedAt(new \DateTime());
-
-            $entityManager->persist($recipe);
-            $entityManager->flush();
-            $this->removeReplacedImage($oldImage, $recipe);
-
-            $this->addFlash('success', 'Recette enregistrée.');
-
-            return $this->redirectToRoute('app_recipe_preview', ['id' => $recipe->getId()]);
-        }
-
-        // If invalid, re-render preview with the form (errors will be visible in form if template shows them)
-        return $this->render('recipe/preview.html.twig', [
-            'recipe' => $recipe,
-            'form' => $form->createView(),
-        ]);
-    }
-
     /**
-     * Génère et télécharge la recette en PDF.
-     * Utilise knp_snappy pour convertir le HTML en PDF avec pictogrammes.
+     * Télécharge la recette en PDF (généré par Chromium, mis en cache par RecipePdfCache).
      */
     #[Route('/{id}/pdf', name: 'app_recipe_pdf', methods: ['GET'])]
-    public function pdf(
-        Recipe $recipe,
-        PdfGenerator $pdfGenerator,
-        Request $request,
-        #[Autowire(service: 'monolog.logger')]
-        LoggerInterface $logger
-    ): Response
+    public function pdf(Recipe $recipe, RecipePdfCache $pdfCache, Request $request): Response
     {
-        // Start timing
-        $t0 = microtime(true);
-        $this->raisePdfRuntimeLimit();
-        $lockHandle = null;
+        // Pas de PDF sans ?download=1, ni sur un prefetch du navigateur (survol, anticipation)
+        $purpose = (string) ($request->headers->get('Purpose') ?: $request->headers->get('Sec-Purpose'));
+        if ($request->query->get('download') !== '1' || stripos($purpose, 'prefetch') !== false) {
+            return new Response('', Response::HTTP_NO_CONTENT);
+        }
 
-        $baseContext = array_merge(
-            $this->requestLogContext($request),
-            [
-                'recipe_id' => $recipe->getId(),
-                'download' => $request->query->get('download'),
-                'force' => $request->query->get('force') === '1',
-            ]
+        $html = $this->renderView('recipe/pdf.html.twig', [
+            'recipe' => $recipe,
+            // dossier public absolu pour les références file:// du gabarit
+            'project_public_dir' => rtrim($this->getParameter('kernel.project_dir'), DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . 'public',
+        ]);
+
+        $path = $pdfCache->path($recipe, $html);
+        if ($path === null) {
+            return new Response('PDF en cours de génération. Réessayez dans quelques secondes.', Response::HTTP_ACCEPTED, [
+                'Retry-After' => '5',
+                'Cache-Control' => 'no-store',
+            ]);
+        }
+
+        $response = new BinaryFileResponse($path);
+        $response->setContentDisposition(
+            ResponseHeaderBag::DISPOSITION_ATTACHMENT,
+            preg_replace('/[^A-Za-z0-9_\-]/', '_', trim((string) $recipe->getTitle())) . '.pdf'
         );
+        $response->headers->set('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
 
-        $logger->info('recipe.pdf.requested', $baseContext);
-
-        // Bloquer le prefetch du navigateur (hover/anticipation)
-        $purpose = $request->headers->get('Purpose') ?: $request->headers->get('Sec-Purpose');
-        if ($purpose === 'prefetch' || stripos((string)$purpose, 'prefetch') !== false) {
-            $logger->info('recipe.pdf.skipped', array_merge($baseContext, [
-                'reason' => 'prefetch_detected',
-                'purpose' => $purpose,
-            ]));
-            return new Response('', Response::HTTP_NO_CONTENT);
-        }
-
-        // If not explicitly requested via ?download=1, do not generate the PDF (protect against prefetch/polls)
-        if ($request->query->get('download') !== '1') {
-            $logger->info('recipe.pdf.skipped', array_merge($baseContext, [
-                'reason' => 'missing_download_flag',
-                'status' => Response::HTTP_NO_CONTENT,
-            ]));
-
-            // Return 204 No Content to indicate nothing to download (fast response)
-            return new Response('', Response::HTTP_NO_CONTENT);
-        }
-
-        try {
-            // Rendre le template HTML pour le PDF
-            $projectPublic = rtrim($this->getParameter('kernel.project_dir'), DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . 'public';
-
-            // Simplified rendering: do not inline images (base64). Let wkhtmltopdf read local files via file://
-            $tRenderStart = microtime(true);
-            $html = $this->renderView('recipe/pdf.html.twig', [
-                'recipe' => $recipe,
-                // provide absolute public dir for file:// references inside the template
-                'project_public_dir' => $projectPublic,
-            ]);
-            $tRenderEnd = microtime(true);
-
-            $logger->info('recipe.pdf.rendered_html', array_merge($baseContext, [
-                'duration_ms' => round(($tRenderEnd - $tRenderStart) * 1000, 1),
-                'html_bytes' => strlen($html),
-            ]));
-
-            // PDF caching: store under public/cache/pdf/{id}.pdf
-            $cacheDir = rtrim($this->getParameter('kernel.project_dir'), DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . 'public' . DIRECTORY_SEPARATOR . 'cache' . DIRECTORY_SEPARATOR . 'pdf';
-            if (!is_dir($cacheDir)) {
-                @mkdir($cacheDir, 0775, true);
-            }
-
-            $cachePath = $cacheDir . DIRECTORY_SEPARATOR . $recipe->getId() . '.pdf';
-            // Include the template source hash so layout-only changes invalidate cached PDFs.
-            $templatePath = rtrim($this->getParameter('kernel.project_dir'), DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . 'templates' . DIRECTORY_SEPARATOR . 'recipe' . DIRECTORY_SEPARATOR . 'pdf.html.twig';
-            $templateHash = is_readable($templatePath) ? sha1_file($templatePath) : '';
-            $htmlHash = sha1($html . '|' . ($templateHash ?: ''));
-            $hashPath = $cachePath . '.sha1';
-            $force = false;
-            $cacheContext = array_merge($baseContext, [
-                'cache_path' => $cachePath,
-                'hash_path' => $hashPath,
-            ]);
-
-            // If cached, check both last update timestamp and HTML hash; return cache if fresh
-            if (!$force && file_exists($cachePath) && is_readable($cachePath)) {
-                $cacheMTime = filemtime($cachePath);
-                $updatedAt = $recipe->getUpdatedAt();
-                $storedHash = is_readable($hashPath) ? @trim((string)file_get_contents($hashPath)) : null;
-
-                $mtimeFresh = $cacheMTime !== false && (!$updatedAt instanceof \DateTimeInterface || $cacheMTime > $updatedAt->getTimestamp());
-                $hashFresh = $storedHash && hash_equals($storedHash, $htmlHash);
-
-                if ($mtimeFresh && $hashFresh) {
-                    $logger->info('recipe.pdf.cache_hit', array_merge($cacheContext, [
-                        'cache_mtime' => $cacheMTime ? date('Y-m-d H:i:s', $cacheMTime) : null,
-                        'recipe_updated' => $updatedAt ? $updatedAt->format('Y-m-d H:i:s') : null,
-                        'hash_match' => true,
-                    ]));
-                    return $this->pdfFileResponse($recipe, $cachePath, $htmlHash, $cacheMTime ?: null);
-                }
-
-                $logger->info('recipe.pdf.cache_miss', array_merge($cacheContext, [
-                    'reason' => 'cache_outdated',
-                    'cache_mtime' => $cacheMTime ? date('Y-m-d H:i:s', $cacheMTime) : null,
-                    'recipe_updated' => $updatedAt ? $updatedAt->format('Y-m-d H:i:s') : null,
-                    'hash_match' => $storedHash ? hash_equals($storedHash, $htmlHash) : null,
-                ]));
-            } else {
-                $logger->info('recipe.pdf.cache_miss', array_merge($cacheContext, [
-                    'reason' => $force ? 'forced' : 'cache_missing',
-                ]));
-            }
-
-            $lockDir = rtrim($this->getParameter('kernel.project_dir'), DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . 'var' . DIRECTORY_SEPARATOR . 'lock' . DIRECTORY_SEPARATOR . 'pdf';
-            if (!is_dir($lockDir) && !mkdir($lockDir, 0775, true) && !is_dir($lockDir)) {
-                throw new \RuntimeException('Impossible de creer le dossier des verrous PDF.');
-            }
-
-            $lockPath = $lockDir . DIRECTORY_SEPARATOR . $recipe->getId() . '.lock';
-            $lockHandle = @fopen($lockPath, 'c');
-            if (!is_resource($lockHandle)) {
-                throw new \RuntimeException('Impossible de créer le verrou de génération PDF.');
-            }
-
-            if (!flock($lockHandle, LOCK_EX | LOCK_NB)) {
-                $logger->info('recipe.pdf.lock_wait', array_merge($cacheContext, [
-                    'lock_path' => $lockPath,
-                    'wait_seconds' => self::PDF_LOCK_WAIT_SECONDS,
-                ]));
-
-                $waitStart = microtime(true);
-                while ((microtime(true) - $waitStart) < self::PDF_LOCK_WAIT_SECONDS) {
-                    usleep(250000);
-                    if (!$force && $this->isFreshPdfCache($cachePath, $hashPath, $htmlHash, $recipe)) {
-                        $cacheMTime = filemtime($cachePath);
-                        $logger->info('recipe.pdf.cache_hit_after_wait', array_merge($cacheContext, [
-                            'wait_duration_ms' => round((microtime(true) - $waitStart) * 1000, 1),
-                            'cache_mtime' => $cacheMTime ? date('Y-m-d H:i:s', $cacheMTime) : null,
-                        ]));
-
-                        fclose($lockHandle);
-
-                        return $this->pdfFileResponse($recipe, $cachePath, $htmlHash, $cacheMTime ?: null);
-                    }
-                }
-
-                $logger->warning('recipe.pdf.lock_busy', array_merge($cacheContext, [
-                    'lock_path' => $lockPath,
-                    'wait_duration_ms' => round((microtime(true) - $waitStart) * 1000, 1),
-                    'status' => Response::HTTP_ACCEPTED,
-                ]));
-
-                fclose($lockHandle);
-                $lockHandle = null;
-
-                return new Response('PDF en cours de génération. Réessayez dans quelques secondes.', Response::HTTP_ACCEPTED, [
-                    'Retry-After' => '5',
-                    'Cache-Control' => 'no-store, no-cache, must-revalidate, max-age=0',
-                ]);
-            }
-
-            if (!$force && $this->isFreshPdfCache($cachePath, $hashPath, $htmlHash, $recipe)) {
-                $cacheMTime = filemtime($cachePath);
-                $logger->info('recipe.pdf.cache_hit', array_merge($cacheContext, [
-                    'cache_mtime' => $cacheMTime ? date('Y-m-d H:i:s', $cacheMTime) : null,
-                    'hash_match' => true,
-                    'after_lock' => true,
-                ]));
-
-                flock($lockHandle, LOCK_UN);
-                fclose($lockHandle);
-                $lockHandle = null;
-
-                return $this->pdfFileResponse($recipe, $cachePath, $htmlHash, $cacheMTime ?: null);
-            }
-
-            // Generate PDF via Browsershot/Chromium.
-            $tPdfStart = microtime(true);
-            $pdfOutput = $pdfGenerator->generateFromHtml($html, $projectPublic, self::PDF_GENERATION_TIMEOUT_SECONDS);
-            $tPdfEnd = microtime(true);
-
-            $pdfBytes = strlen($pdfOutput);
-            $tEnd = microtime(true);
-            $logger->info('recipe.pdf.generated', array_merge($cacheContext, [
-                'generation_duration_ms' => round(($tPdfEnd - $tPdfStart) * 1000, 1),
-                'total_duration_ms' => round(($tEnd - $t0) * 1000, 1),
-                'pdf_bytes' => $pdfBytes,
-            ]));
-
-            $tmpPath = $cachePath . '.' . bin2hex(random_bytes(6)) . '.tmp';
-            if (@file_put_contents($tmpPath, $pdfOutput, LOCK_EX) === false || !@rename($tmpPath, $cachePath)) {
-                @unlink($tmpPath);
-                throw new \RuntimeException("Impossible d'ecrire le cache PDF.");
-            }
-            @file_put_contents($hashPath, $htmlHash, LOCK_EX);
-
-            flock($lockHandle, LOCK_UN);
-            fclose($lockHandle);
-            $lockHandle = null;
-
-            // Return cached file response (serves the freshly created file)
-            return $this->pdfFileResponse($recipe, $cachePath, $htmlHash, filemtime($cachePath) ?: null);
-        } catch (\Throwable $e) {
-            if (is_resource($lockHandle)) {
-                flock($lockHandle, LOCK_UN);
-                fclose($lockHandle);
-            }
-
-            $logger->error('recipe.pdf.failed', array_merge($baseContext, [
-                'exception_class' => $e::class,
-                'exception_message' => $e->getMessage(),
-                'exception_file' => $e->getFile(),
-                'exception_line' => $e->getLine(),
-                'duration_ms' => round((microtime(true) - $t0) * 1000, 1),
-            ]));
-
-            throw $e;
-        }
+        return $response;
     }
 
     #[Route('/{id<\d+>}/show', name: 'app_recipe_show', methods: ['GET'])]
@@ -716,52 +475,6 @@ final class RecipeController extends AbstractController
     private function contentLength(Request $request): int
     {
         return max(0, (int) $request->headers->get('content-length', 0));
-    }
-
-    private function raisePdfRuntimeLimit(): void
-    {
-        if (!function_exists('set_time_limit')) {
-            return;
-        }
-
-        try {
-            @set_time_limit(self::PDF_GENERATION_TIMEOUT_SECONDS);
-        } catch (\Throwable) {
-            // Some hosts disable set_time_limit; Browsershot still has its own timeout.
-        }
-    }
-
-    private function isFreshPdfCache(string $cachePath, string $hashPath, string $htmlHash, Recipe $recipe): bool
-    {
-        if (!file_exists($cachePath) || !is_readable($cachePath)) {
-            return false;
-        }
-
-        $cacheMTime = filemtime($cachePath);
-        $updatedAt = $recipe->getUpdatedAt();
-        $storedHash = is_readable($hashPath) ? @trim((string) file_get_contents($hashPath)) : null;
-
-        $mtimeFresh = $cacheMTime !== false && (!$updatedAt instanceof \DateTimeInterface || $cacheMTime > $updatedAt->getTimestamp());
-        $hashFresh = is_string($storedHash) && $storedHash !== '' && hash_equals($storedHash, $htmlHash);
-
-        return $mtimeFresh && $hashFresh;
-    }
-
-    private function pdfFileResponse(Recipe $recipe, string $cachePath, string $htmlHash, ?int $cacheMTime = null): BinaryFileResponse
-    {
-        $response = new BinaryFileResponse($cachePath);
-        $response->setContentDisposition(
-            ResponseHeaderBag::DISPOSITION_ATTACHMENT,
-            preg_replace('/[^A-Za-z0-9_\-]/', '_', trim((string) $recipe->getTitle())) . '.pdf'
-        );
-        $response->headers->set('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
-        $response->headers->set('Pragma', 'no-cache');
-        if ($cacheMTime) {
-            $response->setLastModified(\DateTime::createFromFormat('U', (string) $cacheMTime) ?: new \DateTime());
-        }
-        $response->setEtag('W/"' . $htmlHash . '"');
-
-        return $response;
     }
 
     private function countSubmittedPictogramUrls(mixed $value): ?int
