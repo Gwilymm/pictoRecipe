@@ -117,19 +117,7 @@ final class RecipeController extends AbstractController
                 $this->recipeLogContext($recipe)
             ));
 
-            // Assigner les positions aux ingrédients et étapes
-            $this->normalizeIngredientPositions($recipe);
-
-            $position = 0;
-            foreach ($recipe->getSteps() as $step) {
-                $step->setPosition($position++);
-            }
-
-            // Map submitted pictogramUrl fields to local Pictogram relations when applicable
-            $this->mapPictogramsOnRecipe($recipe, $pictogramRepository);
-
-            // mark updatedAt so cache invalidation works correctly
-            $recipe->setUpdatedAt(new \DateTime());
+            $this->finalizeRecipe($recipe, $pictogramRepository);
 
             // Les ustensiles importés encore inconnus ne sont créés que s'ils sont restés cochés
             foreach ($recipe->getUtensils() as $utensil) {
@@ -271,19 +259,7 @@ final class RecipeController extends AbstractController
                 $this->recipeLogContext($recipe)
             ));
 
-            // Assigner les positions aux ingrédients et étapes
-            $this->normalizeIngredientPositions($recipe);
-
-            $position = 0;
-            foreach ($recipe->getSteps() as $step) {
-                $step->setPosition($position++);
-            }
-
-            // Map pictogramUrl -> Pictogram relation for local pictograms
-            $this->mapPictogramsOnRecipe($recipe, $pictogramRepository);
-
-            // update timestamp to indicate recipe changed
-            $recipe->setUpdatedAt(new \DateTime());
+            $this->finalizeRecipe($recipe, $pictogramRepository);
 
             foreach ($this->recipeStepsLogContext($recipe) as $stepContext) {
                 $logger->info('recipe.step.before_save', array_merge(
@@ -582,6 +558,20 @@ final class RecipeController extends AbstractController
         $recipe->setImagePath('uploads/recipes/' . $filename);
 
         return true;
+    }
+
+    /** Positions, pictogram relations and updatedAt (the PDF cache depends on it): shared by new and edit. */
+    private function finalizeRecipe(Recipe $recipe, \App\Repository\PictogramRepository $pictogramRepository): void
+    {
+        $this->normalizeIngredientPositions($recipe);
+
+        $position = 0;
+        foreach ($recipe->getSteps() as $step) {
+            $step->setPosition($position++);
+        }
+
+        $this->mapPictogramsOnRecipe($recipe, $pictogramRepository);
+        $recipe->setUpdatedAt(new \DateTime());
     }
 
     private function normalizeIngredientPositions(Recipe $recipe): void

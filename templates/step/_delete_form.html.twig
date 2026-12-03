@@ -1,2 +1,0 @@
-{% import '_ds/_ui.html.twig' as ui %}
-{{ ui.delete_button(path('app_step_delete', {'id': step.id}), csrf_token('delete' ~ step.id), 'l’étape ' ~ step.position, 'l’étape') }}

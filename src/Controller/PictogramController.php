@@ -229,14 +229,43 @@ final class PictogramController extends AbstractController
 	{
 		if ($this->isCsrfTokenValid('delete' . $pictogram->getId(), $request->getPayload()->getString('_token'))) {
 			$name = $pictogram->getName();
+			$filePath = $pictogram->getFilePath();
 			$entityManager->remove($pictogram);
 			$entityManager->flush();
+			$this->removePictogramFiles($filePath, $entityManager);
 			$this->addFlash('success', '🗑️ Pictogramme "' . $name . '" supprimé avec succès !');
 		}
 
 		return $this->redirectToRoute('app_pictogram_index', [], Response::HTTP_SEE_OTHER);
 	}
 
+
+	/**
+	 * Removes the image and thumbnail of a deleted pictogram, unless a recipe still points to the file
+	 * (recipes keep the image URL as plain text, so deleting the file would break them and their PDFs).
+	 */
+	private function removePictogramFiles(?string $filePath, EntityManagerInterface $entityManager): void
+	{
+		if (!$filePath || !str_starts_with($filePath, 'uploads/pictograms/')) {
+			return;
+		}
+
+		$name = basename($filePath);
+		$used = $entityManager->getConnection()->fetchOne(
+			'SELECT 1 FROM ingredient WHERE pictogram_url LIKE :p
+			 UNION ALL SELECT 1 FROM utensil WHERE pictogram_url LIKE :p
+			 UNION ALL SELECT 1 FROM step WHERE pictogram_url LIKE :p OR CAST(pictogram_urls AS TEXT) LIKE :p
+			 LIMIT 1',
+			['p' => '%/uploads/pictograms/' . $name . '%'],
+		);
+		if ($used !== false) {
+			return;
+		}
+
+		$dir = $this->getParameter('pictogram_directory');
+		@unlink($dir . '/' . $name);
+		@unlink($dir . '/thumbs/' . $name);
+	}
 
 	/**
 	 * Stores an uploaded image as the pictogram's file. Keeps the original when GD cannot convert it.
