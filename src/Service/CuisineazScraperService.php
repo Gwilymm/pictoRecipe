@@ -3,6 +3,7 @@
 namespace App\Service;
 
 use Psr\Log\LoggerInterface;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
@@ -12,6 +13,7 @@ class CuisineazScraperService
 	private const REQUEST_TIMEOUT = 30;
 
 	public function __construct(
+		#[Autowire(service: 'app.public_http_client')]
 		private HttpClientInterface $http,
 		private LoggerInterface $logger
 	) {}
@@ -108,6 +110,7 @@ class CuisineazScraperService
 	 */
 	public function fetchRecipe(string $url): array
 	{
+		$this->assertSiteUrl($url);
 		$this->logger->info('Fetching CuisineAZ recipe', ['url' => $url]);
 
 		$response = $this->http->request('GET', $url, [
@@ -416,5 +419,14 @@ class CuisineazScraperService
 			}
 		});
 		return $found;
+	}
+
+	/** Only the site's own HTTPS pages: the URL comes from the user. */
+	private function assertSiteUrl(string $url): void
+	{
+		$host = strtolower((string) parse_url($url, PHP_URL_HOST));
+		if (parse_url($url, PHP_URL_SCHEME) !== 'https' || ($host !== 'cuisineaz.com' && !str_ends_with($host, '.cuisineaz.com'))) {
+			throw new \InvalidArgumentException('Only CuisineAZ HTTPS URLs are supported.');
+		}
 	}
 }

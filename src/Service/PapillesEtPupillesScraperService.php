@@ -3,6 +3,7 @@
 namespace App\Service;
 
 use Psr\Log\LoggerInterface;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\Process\Process;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
@@ -13,6 +14,7 @@ final class PapillesEtPupillesScraperService
 	private const USER_AGENT = 'Mozilla/5.0 (compatible; PictoRecette/1.0)';
 
 	public function __construct(
+		#[Autowire(service: 'app.public_http_client')]
 		private HttpClientInterface $http,
 		private LoggerInterface $logger,
 	) {}

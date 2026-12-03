@@ -6,6 +6,7 @@ use App\Entity\Pictogram;
 use App\Form\PictogramType;
 use App\Repository\PictogramRepository;
 use App\Service\ImageHosts;
+use App\Service\RemoteImageDownloader;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -496,6 +497,7 @@ final class PictogramController extends AbstractController
 				'Accept' => 'image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8',
 			],
 			'timeout' => 15,
+			'max_duration' => 30,
 			'max_redirects' => 3,
 		]);
 
@@ -547,7 +549,16 @@ final class PictogramController extends AbstractController
 		$tempPathWithExtension = $tempPath . '.' . $extension;
 		register_shutdown_function(static fn () => @unlink($tempPathWithExtension)); // temp copy, removed after the request
 
-		file_put_contents($tempPathWithExtension, $response->getContent());
+		// Read by chunks and stop at the cap: a huge file must not fill PHP memory
+		$content = '';
+		foreach ($http->stream($response) as $chunk) {
+			$content .= $chunk->getContent();
+			if (strlen($content) > RemoteImageDownloader::MAX_BYTES) {
+				$response->cancel();
+				throw new \RuntimeException('Image trop volumineuse (5 Mo maximum).');
+			}
+		}
+		file_put_contents($tempPathWithExtension, $content);
 
 		@unlink($tempPath);
 

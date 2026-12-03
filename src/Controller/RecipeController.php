@@ -10,7 +10,6 @@ use App\Repository\RecipeRepository;
 use App\Service\ImportedRecipeFactory;
 use App\Service\PdfGenerator;
 use App\Service\RemoteImageDownloader;
-use App\Service\MarmitonApiService;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Form\FormError;
@@ -43,11 +42,11 @@ final class RecipeController extends AbstractController
         $perPage = 8;
 
         $qb = $recipeRepository->createQueryBuilder('r')
-            ->orderBy('r.createdAt', \SortDirection::Descending);
+            ->orderBy('r.createdAt', 'DESC');
 
         if ($q !== '') {
-            $qb->andWhere('r.title LIKE :q OR r.description LIKE :q')
-                ->setParameter('q', '%' . $q . '%');
+            $qb->andWhere('r.title LIKE :q ESCAPE \'\\\' OR r.description LIKE :q ESCAPE \'\\\'')
+                ->setParameter('q', '%' . addcslashes($q, '%_\\') . '%');
         }
 
         $firstResult = ($page - 1) * $perPage;

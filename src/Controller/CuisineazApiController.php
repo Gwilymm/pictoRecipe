@@ -44,7 +44,7 @@ class CuisineazApiController extends AbstractController
 			return new JsonResponse(['success' => true, 'results' => $results, 'count' => count($results)]);
 		} catch (\Throwable $e) {
 			$this->logger->error('Error in CuisineAZ search', ['error' => $e->getMessage(), 'trace' => $e->getTraceAsString()]);
-			return new JsonResponse(['success' => false, 'error' => 'Search failed: ' . $e->getMessage()], Response::HTTP_INTERNAL_SERVER_ERROR);
+			return new JsonResponse(['success' => false, 'error' => 'Search failed'], Response::HTTP_INTERNAL_SERVER_ERROR);
 		}
 	}
 
@@ -69,7 +69,7 @@ class CuisineazApiController extends AbstractController
 			return new JsonResponse(['ok' => true, 'recipe' => $recipe, 'source' => $link]);
 		} catch (\Throwable $e) {
 			$this->logger->error('Error fetching CuisineAZ recipe', ['error' => $e->getMessage(), 'trace' => $e->getTraceAsString()]);
-			return new JsonResponse(['ok' => false, 'error' => 'Failed to fetch recipe: ' . $e->getMessage()], Response::HTTP_INTERNAL_SERVER_ERROR);
+			return new JsonResponse(['ok' => false, 'error' => 'Failed to fetch recipe'], Response::HTTP_INTERNAL_SERVER_ERROR);
 		}
 	}
 }

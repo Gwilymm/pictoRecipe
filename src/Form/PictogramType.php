@@ -19,7 +19,7 @@ class PictogramType extends AbstractType
 				'attr' => ['class' => 'input input-bordered w-full']
 			])
 			->add('imageFile', FileType::class, [
-				'label' => 'Image (PNG ou SVG)',
+				'label' => 'Image (PNG, JPEG, WebP ou GIF)',
 				'mapped' => false,
 				'required' => false,
 				'constraints' => [

@@ -22,9 +22,9 @@ class PictoSearchController extends AbstractController
 	): JsonResponse
 	{
 		$t0 = microtime(true);
-		$query = trim($request->query->get('q', ''));
-		$limit = (int) $request->query->get('limit', 12);
-		$brand = $request->query->get('brand', null);
+		$query = trim($request->query->getString('q'));
+		$limit = max(1, min(50, $request->query->getInt('limit', 12)));
+		$brand = $request->query->getString('brand') ?: null;
 		$baseContext = [
 			'request_id' => $request->attributes->get('request_id'),
 			'route' => $request->attributes->get('_route'),

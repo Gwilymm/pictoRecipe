@@ -78,7 +78,7 @@ class MarmitonApiController extends AbstractController
 
 			return new JsonResponse([
 				'success' => false,
-				'error' => 'Search failed: ' . $e->getMessage(),
+				'error' => 'Search failed',
 			], Response::HTTP_INTERNAL_SERVER_ERROR);
 		}
 	}
@@ -127,7 +127,7 @@ class MarmitonApiController extends AbstractController
 
 			return new JsonResponse([
 				'ok' => false,
-				'error' => 'Failed to fetch recipe: ' . $e->getMessage(),
+				'error' => 'Failed to fetch recipe',
 			], Response::HTTP_INTERNAL_SERVER_ERROR);
 		}
 	}

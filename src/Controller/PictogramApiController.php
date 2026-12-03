@@ -317,7 +317,6 @@ class PictogramApiController extends AbstractController
 
 			return $this->json([
 				'error' => "Impossible d'enregistrer l'image Wikimedia.",
-				'details' => $e->getMessage(),
 				'results' => [],
 			], Response::HTTP_BAD_GATEWAY);
 		}

@@ -52,7 +52,7 @@ class MarmitonScraperServiceTest extends TestCase
 			->willReturn($responseMock);
 
 		$service = new MarmitonScraperService($httpMock, new NullLogger());
-		$result = $service->fetchRecipe('https://dummy');
+		$result = $service->fetchRecipe('https://www.marmiton.org/dummy');
 
 		$this->assertArrayHasKey('servings', $result);
 		$this->assertSame(4, $result['servings']);
@@ -100,7 +100,7 @@ class MarmitonScraperServiceTest extends TestCase
 			->willReturn($responseMock);
 
 		$service = new MarmitonScraperService($httpMock, new NullLogger());
-		$result = $service->fetchRecipe('https://dummy');
+		$result = $service->fetchRecipe('https://www.marmiton.org/dummy');
 
 		$this->assertArrayHasKey('servings', $result);
 		$this->assertSame(5, $result['servings']);
@@ -133,7 +133,7 @@ class MarmitonScraperServiceTest extends TestCase
 			->willReturn($responseMock);
 
 		$service = new MarmitonScraperService($httpMock, new NullLogger());
-		$result = $service->fetchRecipe('https://dummy');
+		$result = $service->fetchRecipe('https://www.marmiton.org/dummy');
 
 		$this->assertArrayHasKey('servings', $result);
 		$this->assertSame(4, $result['servings'], 'Should pick the input from the recipe counter (4) and ignore unrelated 30');
@@ -165,7 +165,7 @@ class MarmitonScraperServiceTest extends TestCase
 			->willReturn($responseMock);
 
 		$service = new MarmitonScraperService($httpMock, new NullLogger());
-		$result = $service->fetchRecipe('https://dummy');
+		$result = $service->fetchRecipe('https://www.marmiton.org/dummy');
 
 		$this->assertArrayHasKey('servings', $result);
 		$this->assertSame(4, $result['servings'], 'When both 30 parts and 4 personnes appear, prefer 4 personnes');
@@ -200,7 +200,7 @@ class MarmitonScraperServiceTest extends TestCase
 			->willReturn($responseMock);
 
 		$service = new MarmitonScraperService($httpMock, new NullLogger());
-		$result = $service->fetchRecipe('https://dummy');
+		$result = $service->fetchRecipe('https://www.marmiton.org/dummy');
 
 		$this->assertArrayHasKey('servings', $result);
 		$this->assertSame(4, $result['servings']);
@@ -237,7 +237,7 @@ class MarmitonScraperServiceTest extends TestCase
 			->willReturn($responseMock);
 
 		$service = new MarmitonScraperService($httpMock, new NullLogger());
-		$result = $service->fetchRecipe('https://dummy');
+		$result = $service->fetchRecipe('https://www.marmiton.org/dummy');
 
 		$this->assertArrayHasKey('times', $result);
 		$this->assertIsArray($result['times']);
@@ -279,12 +279,22 @@ class MarmitonScraperServiceTest extends TestCase
 		$httpMock = $this->createMock(HttpClientInterface::class);
 		$httpMock->method('request')->willReturn($responseMock);
 
-		$result = (new MarmitonScraperService($httpMock, new NullLogger()))->fetchRecipe('https://dummy');
+		$result = (new MarmitonScraperService($httpMock, new NullLogger()))->fetchRecipe('https://www.marmiton.org/dummy');
 
 		$this->assertSame([
 			['name' => 'cocotte', 'quantity' => 'cocotte'],
 			['name' => 'Saladiers', 'quantity' => '2 Saladiers'],
 			['name' => 'Four', 'quantity' => '1 Four'],
 		], $result['utensils']);
+	}
+
+	public function testFetchRecipeRejectsForeignUrl(): void
+	{
+		$http = $this->createMock(HttpClientInterface::class);
+		$http->expects($this->never())->method('request');
+
+		$this->expectException(\InvalidArgumentException::class);
+
+		(new MarmitonScraperService($http, new NullLogger()))->fetchRecipe('http://169.254.169.254/latest/meta-data');
 	}
 }

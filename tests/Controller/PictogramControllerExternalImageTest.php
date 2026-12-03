@@ -41,4 +41,19 @@ final class PictogramControllerExternalImageTest extends TestCase
 
 		$method->invoke($controller, 'https://thumb.wikimedia.org.example.com/image.png', new MockHttpClient());
 	}
+
+	public function testOversizedImageIsRefused(): void
+	{
+		$controller = (new \ReflectionClass(PictogramController::class))->newInstanceWithoutConstructor();
+		$method = new \ReflectionMethod(PictogramController::class, 'downloadExternalImage');
+		$client = new MockHttpClient(new MockResponse(str_repeat('x', 5 * 1024 * 1024 + 1), [
+			'http_code' => 200,
+			'response_headers' => ['content-type: image/png'],
+		]));
+
+		$this->expectException(\RuntimeException::class);
+		$this->expectExceptionMessage('trop volumineuse');
+
+		$method->invoke($controller, 'https://upload.wikimedia.org/big.png', $client);
+	}
 }
